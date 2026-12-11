@@ -2020,7 +2020,7 @@
     ],
     "featured": false,
     "rank": 152,
-    "hidden": false,
+    "hidden": true,
     "title": {
       "tr": "Sevilla Kınalık",
       "en": "Sevilla",
@@ -2037,7 +2037,7 @@
       "fabric": "hand-beadwork, satin",
       "neckline": "high-neck",
       "sleeve": "long-sleeve",
-      "season": "2026",
+      "season": "2027",
       "customTags": [
         "hakim yaka abiye",
         "kırmızı nişan elbisesi",
@@ -2050,8 +2050,7 @@
       "sizes": [
         "36",
         "38",
-        "40",
-        "42"
+        "40"
       ],
       "colors": [
         "Kırmızı"
@@ -2081,7 +2080,10 @@
       "Kiralık",
       "Satılık",
       "Kırmızı",
-      "Beden: 36, 38, 40, 42"
+      "Beden: 36, 38, 40, 42",
+      "36",
+      "38",
+      "40"
     ]
   },
   {
