@@ -1,0 +1,225 @@
+@font-face {
+  font-family: 'Host Grotesk';
+  src: url('/fonts/HostGrotesk-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Host Grotesk';
+  src: url('/fonts/HostGrotesk-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Sometype Mono';
+  src: url('/fonts/SometypeMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@property --open {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --gl-hover {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --gl-warp {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --stick {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --gl-slide {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --gl-warp-size {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 140px;
+}
+
+@property --gl-warp-speed {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
+@property --gl-px {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --gl-py {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --gl-pull {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --gl-seam-noise {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0.22;
+}
+
+@property --gl-seam-light {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #FAF8F5;
+}
+
+@property --gl-seam-stroke {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --gl-seam-mask {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --gl-mx {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0.5;
+}
+
+@property --gl-my {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0.5;
+}
+
+@property --gl-spread {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0.25;
+}
+
+@property --gl-swirl {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0.08;
+}
+
+@property --gl-lens {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0.9;
+}
+
+@property --gl-bulge {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0.5;
+}
+
+@property --gl-zoom {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0.05;
+}
+
+html.ml-paper-html {
+  --size: 390;
+  --color-black: #0D0D0D;
+  --color-white: #FAF8F5;
+  --color-shade: #F3EFEA;
+  --color-raised: #FFFFFF;
+  --color-ground: #FAF8F5;
+  --color-ink: #0D0D0D;
+  --color-accent: #C5A880;
+  --color-line: rgba(13, 13, 13, 0.12);
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  font-size: clamp(4.5px, calc((100vw / var(--size)) * 10), 12px);
+  font-family: 'Host Grotesk', ui-sans-serif, system-ui, sans-serif;
+  background-color: var(--color-ground);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+  scrollbar-gutter: stable;
+}
+
+@media (width >= 650px) {
+  html.ml-paper-html {
+    --size: 1440;
+  }
+}
+
+html.ml-paper-html body {
+  font-family: 'Host Grotesk', ui-sans-serif, system-ui, sans-serif;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  background-color: var(--color-ground);
+  color: var(--color-ink);
+}
+
+html.ml-paper-html.has-gpu:not(.touch) body {
+  background-color: transparent !important;
+  overflow-x: visible;
+}
+
+/* domgl injects an unlayered :where([data-gl-solid]:not([data-gl-ground])) { position: relative }
+   which overrides Tailwind v4 @layer utilities .absolute and collapses inset-0 solids to height: 0 */
+html.ml-paper-html.has-gpu [data-gl-solid].absolute {
+  position: absolute;
+}
+
+html.ml-paper-html.touch,
+html.ml-paper-html.touch body {
+  overflow: hidden;
+  height: 100%;
+}
+
+html.ml-paper-html.touch .scroll-root {
+  position: fixed;
+  inset: calc(var(--pad, 0px) * -1) 0;
+  padding-block: var(--pad, 0px);
+  scroll-padding-block: var(--pad, 0px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.ml-paper-html.touch .scroll-content {
+  position: relative;
+  min-height: 100%;
+}
+
+.paper-mono {
+  font-family: 'Sometype Mono', ui-monospace, monospace;
+}
+
+.paper-serif {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+}
+
+.paper-cinzel {
+  font-family: 'Cinzel', 'Cormorant Garamond', Georgia, serif;
+}

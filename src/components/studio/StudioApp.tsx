@@ -1,0 +1,1921 @@
+import { useCallback, useEffect, useMemo, useState, type DragEvent, type SyntheticEvent } from 'react';
+import { translateCoutureTerm, translateFabricList } from '../../i18n/couture-taxonomy';
+import { BRAND_LOGO_PATH, BRAND_LOGO_VIEWBOX } from '../../lib/brand-logo';
+import { getSphereThumbPath, isValidRunwayUrl } from '../../lib/couture';
+import {
+  aggregateAttributePools,
+  computeNextModelCode,
+  findOrphanMediaFiles,
+  optimizeCoutureImage,
+  slugifyTr,
+} from '../../lib/studio-helpers';
+import type { CoutureLine, CoutureProduct, HomepagePopupConfig, SiteConfig } from '../../types/couture';
+
+const SESSION_KEY = 'ml_studio_pin';
+const DRAFT_KEY = 'ml_studio_draft_v1';
+
+interface SavedDraftEnvelope {
+  updatedAt: string;
+  product: CoutureProduct;
+}
+
+export function StudioApp() {
+  const [pin, setPin] = useState<string>(() =>
+    typeof window !== 'undefined' ? sessionStorage.getItem(SESSION_KEY) ?? '' : ''
+  );
+  const [unlocked, setUnlocked] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [authError, setAuthError] = useState('');
+
+  const [mode, setMode] = useState<'local' | 'cloudflare'>('local');
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const [collection, setCollection] = useState<CoutureProduct[]>([]);
+  const [config, setConfig] = useState<SiteConfig | null>(null);
+  const [mediaFiles, setMediaFiles] = useState<string[]>([]);
+
+  const [tab, setTab] = useState<'collection' | 'popup'>('collection');
+  const [search, setSearch] = useState('');
+  const [filterCategory, setFilterCategory] = useState('all');
+  const [filterLine, setFilterLine] = useState<'all' | CoutureLine>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'published' | 'hidden' | 'featured'>('all');
+
+  const [editing, setEditing] = useState<CoutureProduct | null>(null);
+  const [recoveryDraft, setRecoveryDraft] = useState<SavedDraftEnvelope | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<CoutureProduct | null>(null);
+  const [showMediaPicker, setShowMediaPicker] = useState(false);
+  const [showPopupMediaPicker, setShowPopupMediaPicker] = useState(false);
+  const [mediaQuery, setMediaQuery] = useState('');
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [uploadingPopupMedia, setUploadingPopupMedia] = useState(false);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+
+  // Quick add attribute & swatch inputs
+  const [keywordInput, setKeywordInput] = useState('');
+  const [newAttrGroup, setNewAttrGroup] = useState<'silhouettes' | 'fabrics' | 'necklines' | 'sleeves' | 'trains' | 'seasons' | 'sizes'>('fabrics');
+  const [newAttrValue, setNewAttrValue] = useState('');
+  const [newColorName, setNewColorName] = useState('');
+  const [newColorHex, setNewColorHex] = useState('#C5A880');
+
+  const notify = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 3800);
+  };
+
+  // Detect uncommitted recovery draft on mount
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SavedDraftEnvelope;
+        if (parsed?.product?.id) {
+          setRecoveryDraft(parsed);
+        }
+      }
+    } catch {
+      // ignore invalid draft
+    }
+  }, []);
+
+  // Auto-save in-progress product edits while editing
+  useEffect(() => {
+    if (typeof window === 'undefined' || !editing) return;
+    const envelope: SavedDraftEnvelope = {
+      updatedAt: new Date().toISOString(),
+      product: editing,
+    };
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(envelope));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [editing]);
+
+  const clearDraftStorage = () => {
+    setRecoveryDraft(null);
+    try {
+      localStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // ignore
+    }
+  };
+
+  const fetchState = useCallback(async (activePin: string) => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/studio/state', {
+        headers: { 'X-Studio-Pin': activePin },
+      });
+      if (res.status === 401) {
+        sessionStorage.removeItem(SESSION_KEY);
+        setUnlocked(false);
+        setAuthError('PIN doğrulanamadı.');
+        return;
+      }
+      const data = (await res.json()) as {
+        ok: boolean;
+        mode?: 'local' | 'cloudflare';
+        collection?: CoutureProduct[];
+        config?: SiteConfig;
+        mediaFiles?: string[];
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Yükleme hatası');
+      }
+      setMode(data.mode || 'local');
+      setCollection(data.collection || []);
+      setConfig(data.config || null);
+      setMediaFiles(data.mediaFiles || []);
+      setUnlocked(true);
+      setAuthError('');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Bağlantı hatası');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (pin) void fetchState(pin);
+  }, [pin, fetchState]);
+
+  const handleUnlock = async (e: SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setAuthError('');
+    try {
+      const res = await fetch('/api/studio/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Studio-Pin': pinInput },
+        body: JSON.stringify({ pin: pinInput }),
+      });
+      if (!res.ok) {
+        setAuthError('Geçersiz PIN.');
+        return;
+      }
+      sessionStorage.setItem(SESSION_KEY, pinInput);
+      setPin(pinInput);
+    } catch {
+      setAuthError('Sunucu erişilemedi.');
+    }
+  };
+
+  const persistCollection = async (next: CoutureProduct[], msg: string): Promise<boolean> => {
+    setSaving(true);
+    setCollection(next);
+    try {
+      const res = await fetch('/api/studio/save-collection', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Studio-Pin': pin },
+        body: JSON.stringify({ collection: next, message: msg }),
+      });
+      const json = (await res.json()) as { ok: boolean; error?: string };
+      if (!res.ok || !json.ok) throw new Error(json.error || 'Kayıt başarısız');
+      notify(mode === 'local' ? '✓ Diske kaydedildi' : '✓ GitHub & Cloudflare güncellendi');
+      return true;
+    } catch (err) {
+      notify(`Hata: ${err instanceof Error ? err.message : 'Kayıt başarısız'}`);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const persistConfig = async (nextCfg: SiteConfig): Promise<boolean> => {
+    setSaving(true);
+    setConfig(nextCfg);
+    try {
+      const res = await fetch('/api/studio/save-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Studio-Pin': pin },
+        body: JSON.stringify({ config: nextCfg, message: 'chore(studio): update site config & pools' }),
+      });
+      const json = (await res.json()) as { ok: boolean; error?: string };
+      if (!res.ok || !json.ok) throw new Error(json.error || 'Kayıt başarısız');
+      notify(mode === 'local' ? '✓ Ayarlar diske kaydedildi' : '✓ Ayarlar GitHub’a işlendi');
+      return true;
+    } catch (err) {
+      notify(`Hata: ${err instanceof Error ? err.message : 'Kayıt başarısız'}`);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const attrPools = useMemo(
+    () => aggregateAttributePools(collection, config?.attributePool),
+    [collection, config?.attributePool]
+  );
+
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return collection.filter((item) => {
+      if (filterCategory !== 'all' && !item.categories.includes(filterCategory)) return false;
+      if (filterLine !== 'all' && item.line !== filterLine) return false;
+      if (filterStatus === 'published' && item.hidden) return false;
+      if (filterStatus === 'hidden' && !item.hidden) return false;
+      if (filterStatus === 'featured' && !item.featured) return false;
+      if (!q) return true;
+      return (
+        item.code.toLowerCase().includes(q) ||
+        item.slug.toLowerCase().includes(q) ||
+        (item.title.tr || '').toLowerCase().includes(q) ||
+        (item.title.en || '').toLowerCase().includes(q) ||
+        (item.keywords || []).some((k) => k.toLowerCase().includes(q))
+      );
+    });
+  }, [collection, search, filterCategory, filterLine, filterStatus]);
+
+  const categoriesList = useMemo(() => config?.categories ?? [], [config]);
+
+  const startNewGown = () => {
+    const nextCode = computeNextModelCode(collection);
+    const id = `gown-${Date.now()}`;
+    setEditing({
+      id,
+      code: nextCode,
+      slug: slugifyTr(`${nextCode}-yeni-tasarim`),
+      line: 'classic',
+      categories: ['gelinlik'],
+      featured: false,
+      rank: null,
+      hidden: true,
+      title: { tr: 'Yeni Couture Model', en: 'New Couture Gown', es: 'Nuevo Vestido Couture' },
+      editorialNote: { tr: '', en: '', es: '' },
+      specs: {
+        modestCompatible: false,
+        silhouette: 'a-line',
+        fabric: 'french-lace',
+        neckline: 'sweetheart',
+        sleeve: 'sleeveless',
+        season: '2026',
+        sizes: ['36', '38', '40'],
+        colors: ['Fildişi / Ivory'],
+      },
+      keywords: ['gelinlik'],
+      coverImage: collection[0]?.coverImage || '/uploads/couture/leona-01.webp',
+      gallery: [],
+      videoUrl: null,
+      whatsappPhone: '905421131641',
+      createdAt: new Date().toISOString(),
+    });
+  };
+
+  const cloneAsDraft = (source: CoutureProduct) => {
+    const nextCode = computeNextModelCode(collection);
+    const cloned: CoutureProduct = {
+      ...(JSON.parse(JSON.stringify(source)) as CoutureProduct),
+      id: `gown-${Date.now()}`,
+      code: nextCode,
+      slug: slugifyTr(`${source.title.tr}-${nextCode}`),
+      hidden: true,
+      featured: false,
+      rank: null,
+      title: {
+        tr: `${source.title.tr} (Taslak)`,
+        en: `${source.title.en || source.title.tr} (Draft)`,
+        es: `${source.title.es || source.title.tr} (Borrador)`,
+      },
+      createdAt: new Date().toISOString(),
+    };
+    setEditing(cloned);
+  };
+
+  const autoFillTranslations = () => {
+    if (!editing) return;
+    const baseName = editing.title.tr.trim() || editing.code;
+    const lineEn = translateCoutureTerm('line', editing.line, 'en');
+    const lineEs = translateCoutureTerm('line', editing.line, 'es');
+    const silEn = translateCoutureTerm('silhouette', editing.specs.silhouette, 'en');
+    const silEs = translateCoutureTerm('silhouette', editing.specs.silhouette, 'es');
+    const fabEn = translateFabricList(editing.specs.fabric, 'en');
+    const fabEs = translateFabricList(editing.specs.fabric, 'es');
+    const neckEn = translateCoutureTerm('neckline', editing.specs.neckline, 'en');
+    const neckEs = translateCoutureTerm('neckline', editing.specs.neckline, 'es');
+
+    const enParts = [silEn, fabEn, neckEn].filter(Boolean).join(', ');
+    const esParts = [silEs, fabEs, neckEs].filter(Boolean).join(', ');
+
+    setEditing({
+      ...editing,
+      title: {
+        ...editing.title,
+        en: editing.title.en?.trim() || baseName,
+        es: editing.title.es?.trim() || baseName,
+      },
+      editorialNote: {
+        ...editing.editorialNote,
+        en: `${baseName} represents Mina Lidya's ${lineEn.toLowerCase()} artistry, tailored with ${enParts || 'bespoke couture detailing'}.`,
+        es: `${baseName} representa la alta costura ${lineEs.toLowerCase()} de Mina Lidya, confeccionada con ${esParts || 'detalles artesanales a medida'}.`,
+      },
+    });
+    notify('✦ EN / ES şablon metinler oluşturuldu');
+  };
+
+  const handlePhotoUpload = async (files: FileList | File[] | null) => {
+    if (!files || !editing) return;
+    const fileArr = Array.from(files).filter((f) => f.type.startsWith('image/'));
+    if (fileArr.length === 0) return;
+
+    setUploadingMedia(true);
+    try {
+      const nextGallery = [...editing.gallery];
+      let nextCover = editing.coverImage;
+      let seq = nextGallery.length + 1;
+      const uploadedNames: string[] = [];
+      const titleBasis = editing.title.tr?.trim() || editing.slug || 'couture';
+
+      for (const file of fileArr) {
+        const optimized = await optimizeCoutureImage(file, editing.code, titleBasis, seq++);
+        const res = await fetch('/api/studio/upload-media', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Studio-Pin': pin },
+          body: JSON.stringify(optimized),
+        });
+        const data = (await res.json()) as { ok: boolean; fileName?: string; url?: string; error?: string };
+        if (!res.ok || !data.ok || !data.url) {
+          throw new Error(data.error || 'Görsel yüklenemedi');
+        }
+        uploadedNames.push(data.fileName || optimized.fileName);
+        nextGallery.push(data.url);
+        if (!nextCover || nextCover === collection[0]?.coverImage) {
+          nextCover = data.url;
+        }
+      }
+
+      setMediaFiles((prev) => Array.from(new Set([...uploadedNames, ...prev])).sort());
+      setEditing({ ...editing, coverImage: nextCover, gallery: nextGallery });
+      notify(`✓ ${uploadedNames.length} WebP (+480x640 thumb) yüklendi`);
+    } catch (err) {
+      notify(`Hata: ${err instanceof Error ? err.message : 'Yükleme hatası'}`);
+    } finally {
+      setUploadingMedia(false);
+    }
+  };
+
+  const handleDropZone = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingFiles(false);
+    void handlePhotoUpload(e.dataTransfer.files);
+  };
+
+  const handlePopupPhotoUpload = async (files: FileList | File[] | null) => {
+    if (!files || !config) return;
+    const file = Array.from(files).find((f) => f.type.startsWith('image/'));
+    if (!file) return;
+
+    setUploadingPopupMedia(true);
+    try {
+      const seq = (Math.floor(Date.now() / 1000) % 90) + 10;
+      const optimized = await optimizeCoutureImage(file, 'POPUP', 'atelier-note', seq);
+      const res = await fetch('/api/studio/upload-media', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Studio-Pin': pin },
+        body: JSON.stringify(optimized),
+      });
+      const data = (await res.json()) as { ok: boolean; fileName?: string; url?: string; error?: string };
+      if (!res.ok || !data.ok || !data.url) {
+        throw new Error(data.error || 'Popup görseli yüklenemedi');
+      }
+      const fname = data.fileName || optimized.fileName;
+      setMediaFiles((prev) => Array.from(new Set([fname, ...prev])).sort());
+      updatePopupField('imageUrl', data.url);
+      notify('✓ Popup görseli optimize edildi ve yüklendi');
+    } catch (err) {
+      notify(`Hata: ${err instanceof Error ? err.message : 'Popup yükleme hatası'}`);
+    } finally {
+      setUploadingPopupMedia(false);
+    }
+  };
+
+  const moveGalleryImage = (url: string, dir: -1 | 1) => {
+    if (!editing) return;
+    const unique = Array.from(new Set([editing.coverImage, ...editing.gallery].filter(Boolean)));
+    const idx = unique.indexOf(url);
+    const nextIdx = idx + dir;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= unique.length) return;
+    const reordered = [...unique];
+    const [moved] = reordered.splice(idx, 1);
+    reordered.splice(nextIdx, 0, moved!);
+    setEditing({ ...editing, gallery: reordered });
+  };
+
+  const saveEditingProduct = async () => {
+    if (!editing) return;
+    const kw = Array.from(
+      new Set([
+        ...(editing.keywords || []),
+        ...editing.categories,
+        editing.specs.silhouette || '',
+        ...(editing.specs.fabric ? editing.specs.fabric.split(',').map((s) => s.trim()) : []),
+        ...(editing.specs.colors || []),
+        ...(editing.specs.sizes || []),
+      ].filter(Boolean))
+    );
+
+    const normalized: CoutureProduct = {
+      ...editing,
+      slug: editing.slug.trim() || slugifyTr(`${editing.title.tr}-${editing.code}`),
+      gallery: editing.gallery.length > 0 ? editing.gallery : [editing.coverImage],
+      keywords: kw,
+      specs: {
+        ...editing.specs,
+        modestCompatible: editing.line === 'modest' || editing.line === 'both',
+      },
+    };
+    const exists = collection.some((p) => p.id === normalized.id);
+    const next = exists
+      ? collection.map((p) => (p.id === normalized.id ? normalized : p))
+      : [normalized, ...collection];
+    setEditing(null);
+    clearDraftStorage();
+    await persistCollection(next, `chore(studio): save ${normalized.code} ${normalized.slug}`);
+  };
+
+  const addNewAttributeToPool = async () => {
+    const val = newAttrValue.trim();
+    if (!val || !config) return;
+    const currentPool = config.attributePool || {};
+    const existingList = currentPool[newAttrGroup] || [];
+    if (!existingList.includes(val)) {
+      const nextCfg: SiteConfig = {
+        ...config,
+        attributePool: {
+          ...currentPool,
+          [newAttrGroup]: [...existingList, val],
+        },
+      };
+      await persistConfig(nextCfg);
+    }
+    if (editing) {
+      if (newAttrGroup === 'silhouettes') {
+        setEditing({ ...editing, specs: { ...editing.specs, silhouette: val } });
+      } else if (newAttrGroup === 'fabrics') {
+        const prev = (editing.specs.fabric || '').split(',').map((s) => s.trim()).filter(Boolean);
+        setEditing({ ...editing, specs: { ...editing.specs, fabric: Array.from(new Set([...prev, val])).join(', ') } });
+      } else if (newAttrGroup === 'necklines') {
+        setEditing({ ...editing, specs: { ...editing.specs, neckline: val } });
+      } else if (newAttrGroup === 'sleeves') {
+        setEditing({ ...editing, specs: { ...editing.specs, sleeve: val } });
+      } else if (newAttrGroup === 'trains') {
+        setEditing({ ...editing, specs: { ...editing.specs, train: val } });
+      } else if (newAttrGroup === 'seasons') {
+        setEditing({ ...editing, specs: { ...editing.specs, season: val } });
+      } else if (newAttrGroup === 'sizes') {
+        const prev = editing.specs.sizes || [];
+        setEditing({ ...editing, specs: { ...editing.specs, sizes: Array.from(new Set([...prev, val])) } });
+      }
+    }
+    setNewAttrValue('');
+  };
+
+  const addNewColorSwatch = async () => {
+    const name = newColorName.trim();
+    if (!name || !config) return;
+    const currentPool = config.attributePool || {};
+    const existingColors = currentPool.colors || [];
+    const nextColors = [
+      ...existingColors.filter((c) => c.name.toLowerCase() !== name.toLowerCase()),
+      { name, hex: newColorHex },
+    ];
+    const nextCfg: SiteConfig = {
+      ...config,
+      attributePool: {
+        ...currentPool,
+        colors: nextColors,
+      },
+    };
+    await persistConfig(nextCfg);
+    if (editing) {
+      const prev = editing.specs.colors || [];
+      setEditing({ ...editing, specs: { ...editing.specs, colors: Array.from(new Set([...prev, name])) } });
+    }
+    setNewColorName('');
+  };
+
+  const downloadImagesBeforeDelete = async (target: CoutureProduct) => {
+    const urls = Array.from(new Set([target.coverImage, ...target.gallery].filter(Boolean)));
+    for (const url of urls) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = url.split('/').pop() || `${target.code}.webp`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      await new Promise((r) => window.setTimeout(r, 150));
+    }
+    notify(`✓ ${urls.length} görsel indirildi`);
+  };
+
+  const executeSafeDelete = async (target: CoutureProduct) => {
+    const remaining = collection.filter((p) => p.id !== target.id);
+    const orphans = findOrphanMediaFiles(target, remaining);
+    setDeleteTarget(null);
+
+    const saved = await persistCollection(remaining, `chore(studio): delete ${target.code} ${target.slug}`);
+    if (saved && orphans.length > 0) {
+      try {
+        const res = await fetch('/api/studio/delete-media', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Studio-Pin': pin },
+          body: JSON.stringify({ fileNames: orphans }),
+        });
+        const data = (await res.json()) as { ok: boolean; deleted?: string[] };
+        if (res.ok && data.ok) {
+          const deletedSet = new Set(data.deleted || []);
+          setMediaFiles((prev) => prev.filter((f) => !deletedSet.has(f)));
+          notify(`✓ ${target.code} silindi (+${deletedSet.size} yetim görsel temizlendi)`);
+        }
+      } catch {
+        notify('Model silindi; görsel temizliği tamamlanamadı.');
+      }
+    }
+  };
+
+  const updatePopupField = <K extends keyof HomepagePopupConfig>(key: K, val: HomepagePopupConfig[K]) => {
+    if (!config) return;
+    setConfig({
+      ...config,
+      popup: {
+        ...config.popup,
+        [key]: val,
+      },
+    });
+  };
+
+  const deleteOrphanPreview = useMemo(() => {
+    if (!deleteTarget) return { orphans: 0, preserved: 0 };
+    const remaining = collection.filter((p) => p.id !== deleteTarget.id);
+    const totalUnique = Array.from(
+      new Set([deleteTarget.coverImage, ...deleteTarget.gallery].filter((u) => u?.startsWith('/uploads/couture/')))
+    ).length;
+    const orphans = findOrphanMediaFiles(deleteTarget, remaining).length;
+    return { orphans, preserved: Math.max(0, totalUnique - orphans) };
+  }, [deleteTarget, collection]);
+
+  // --- PIN GATE ---
+  if (!unlocked) {
+    return (
+      <div lang="tr" className="min-h-dvh flex flex-col items-center justify-center bg-[#FAF8F5] text-[#0D0D0D] p-6">
+        <div className="w-full max-w-sm border border-[#0D0D0D] bg-[#FFFFFF] p-8">
+          <div className="flex items-center justify-center gap-2.5 mb-6">
+            <svg viewBox={BRAND_LOGO_VIEWBOX} fill="currentColor" className="w-7 h-9">
+              <g transform="translate(0,426) scale(0.1,-0.1)">
+                <path d={BRAND_LOGO_PATH} />
+              </g>
+            </svg>
+            <span className="font-[Cinzel,'Cormorant_Garamond',Georgia,serif] text-2xl tracking-[0.18em]">
+              MİNA LİDYA
+            </span>
+          </div>
+          <p className="font-mono text-[10px] tracking-[0.22em] text-[#C5A880] uppercase text-center mb-6">
+            ATELIER STUDIO // MOBİL CMS
+          </p>
+          <form onSubmit={handleUnlock} className="space-y-4">
+            <input
+              type="password"
+              inputMode="numeric"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              placeholder="PIN KODU"
+              className="w-full border border-[#0D0D0D] bg-[#FAF8F5] px-4 py-3 text-center font-mono text-lg tracking-[0.35em] outline-none"
+              autoFocus
+            />
+            {authError && (
+              <p className="font-mono text-xs text-red-700 text-center">{authError}</p>
+            )}
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] py-3.5 font-mono text-xs tracking-[0.22em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D] transition-colors"
+            >
+              {loading ? 'DOĞRULANIYOR...' : 'ATÖLYEYE GİR ↗'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div lang="tr" className="min-h-dvh bg-[#FAF8F5] text-[#0D0D0D] pb-24">
+      {/* FIXED TOP BAR */}
+      <header className="sticky top-0 z-30 border-b border-[rgba(13,13,13,0.16)] bg-[#FAF8F5]/95 backdrop-blur-md">
+        <div className="mx-auto max-w-6xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <a href="/" className="inline-flex items-center gap-2">
+              <svg viewBox={BRAND_LOGO_VIEWBOX} fill="currentColor" className="w-4 h-5">
+                <g transform="translate(0,426) scale(0.1,-0.1)">
+                  <path d={BRAND_LOGO_PATH} />
+                </g>
+              </svg>
+              <span className="font-[Cinzel,'Cormorant_Garamond',Georgia,serif] text-base tracking-[0.16em]">
+                MİNA LİDYA // STUDIO
+              </span>
+            </a>
+            <span className="border border-[rgba(13,13,13,0.2)] px-2 py-0.5 font-mono text-[9px] tracking-[0.15em] uppercase">
+              {mode === 'local' ? 'LOCAL DISK' : 'CLOUDFLARE'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <a
+              href="/"
+              target="_blank"
+              rel="noreferrer"
+              className="border border-[rgba(13,13,13,0.2)] px-3 py-1.5 font-mono text-[10px] uppercase hover:border-[#0D0D0D]"
+            >
+              SİTEYİ GÖR ↗
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                sessionStorage.removeItem(SESSION_KEY);
+                setUnlocked(false);
+                setPin('');
+              }}
+              className="cursor-pointer border border-[#0D0D0D] px-3 py-1.5 font-mono text-[10px] uppercase hover:bg-[#0D0D0D] hover:text-[#FAF8F5]"
+            >
+              ÇIKIŞ
+            </button>
+          </div>
+        </div>
+
+        {/* TWO-TAB SWITCHER */}
+        <div className="mx-auto max-w-6xl px-4 grid grid-cols-2 border-t border-[rgba(13,13,13,0.12)]">
+          <button
+            type="button"
+            onClick={() => setTab('collection')}
+            className={`cursor-pointer py-3 font-mono text-[11px] tracking-[0.16em] uppercase border-r border-[rgba(13,13,13,0.12)] ${
+              tab === 'collection' ? 'bg-[#0D0D0D] text-[#FAF8F5]' : 'hover:bg-[#F3EFEA]'
+            }`}
+          >
+            [ 01 // KOLEKSİYON & VİTRİN ({collection.length}) ]
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('popup')}
+            className={`cursor-pointer py-3 font-mono text-[11px] tracking-[0.16em] uppercase ${
+              tab === 'popup' ? 'bg-[#0D0D0D] text-[#FAF8F5]' : 'hover:bg-[#F3EFEA]'
+            }`}
+          >
+            [ 02 // HOMEPAGE POPUP & AYARLAR ]
+          </button>
+        </div>
+      </header>
+
+      {toast && (
+        <div className="fixed bottom-4 right-4 z-50 border border-[#0D0D0D] bg-[#0D0D0D] px-4 py-3 font-mono text-xs text-[#FAF8F5] uppercase">
+          {toast}
+        </div>
+      )}
+
+      {/* TAB 01: COLLECTION & FEATURED SHOWCASE */}
+      {tab === 'collection' && (
+        <main className="mx-auto max-w-6xl px-4 py-6 space-y-5">
+          {/* ACCIDENTAL EXIT AUTO-DRAFT RECOVERY BANNER */}
+          {recoveryDraft && !editing && (
+            <div className="border-2 border-[#0D0D0D] bg-[#C5A880]/25 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="font-mono text-[10px] tracking-[0.18em] uppercase text-[#0D0D0D]">
+                  ✦ OTO-KURTARMA
+                </p>
+                <p className="font-mono text-xs font-medium mt-0.5">
+                  Yarım kalan ürün taslağı bulundu ({recoveryDraft.product.code} —{' '}
+                  {recoveryDraft.product.title.tr})
+                </p>
+              </div>
+              <div className="flex gap-2 font-mono text-[10px] uppercase">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(recoveryDraft.product);
+                    setRecoveryDraft(null);
+                  }}
+                  className="cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] px-3.5 py-2 text-[#FAF8F5]"
+                >
+                  DEVAM ET ↗
+                </button>
+                <button
+                  type="button"
+                  onClick={clearDraftStorage}
+                  className="cursor-pointer border border-[#0D0D0D] bg-white px-3.5 py-2 text-[#0D0D0D]"
+                >
+                  TEMİZLE
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="border border-[#C5A880] bg-[#F3EFEA] p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <p className="font-mono text-[11px] leading-relaxed">
+              <strong>AKILLI 4-SLOT VİTRİN KURALI:</strong> ★ Vitrin pini 4’ün altındaysa anasayfa seçilen hat (Klasik / Tesettür) için otomatik olarak en yeni <strong>2 Gelinlik + 1 Nişanlık + 1 Kınalık</strong> gösterir.
+            </p>
+            <button
+              type="button"
+              onClick={startNewGown}
+              className="cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] px-4 py-2.5 font-mono text-[11px] tracking-[0.16em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D]"
+            >
+              + YENİ MODEL ({computeNextModelCode(collection)})
+            </button>
+          </div>
+
+          {/* FILTER BAR */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Ara (Ad, ML Kodu, Anahtar Kelime)..."
+              className="border border-[#0D0D0D] bg-[#FFFFFF] px-3 py-2.5 font-mono text-xs outline-none"
+            />
+            <select
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value)}
+              className="border border-[#0D0D0D] bg-[#FFFFFF] px-3 py-2.5 font-mono text-xs"
+            >
+              <option value="all">Tüm Kategoriler (10)</option>
+              {categoriesList.map((cat) => (
+                <option key={cat.slug} value={cat.slug}>
+                  {cat.label.tr}
+                </option>
+              ))}
+            </select>
+            <select
+              value={filterLine}
+              onChange={(e) => setFilterLine(e.target.value as 'all' | CoutureLine)}
+              className="border border-[#0D0D0D] bg-[#FFFFFF] px-3 py-2.5 font-mono text-xs"
+            >
+              <option value="all">Hat: Tümü</option>
+              <option value="classic">Klasik</option>
+              <option value="modest">Tesettür</option>
+              <option value="both">Her İkisi</option>
+            </select>
+            <select
+              value={filterStatus}
+              onChange={(e) =>
+                setFilterStatus(e.target.value as 'all' | 'published' | 'hidden' | 'featured')
+              }
+              className="border border-[#0D0D0D] bg-[#FFFFFF] px-3 py-2.5 font-mono text-xs"
+            >
+              <option value="all">Durum: Tümü ({collection.length})</option>
+              <option value="published">Yayında</option>
+              <option value="hidden">Gizli Taslaklar</option>
+              <option value="featured">★ Vitrin (Home Pinli)</option>
+            </select>
+          </div>
+
+          <p className="font-mono text-[10px] tracking-[0.16em] uppercase opacity-65">
+            GÖSTERİLEN: {filteredProducts.length} MODEL {saving ? '// KAYDEDİLİYOR...' : ''}
+          </p>
+
+          {/* COMPACT SINGLE-HANDED CARDS */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredProducts.slice(0, 60).map((item) => (
+              <article
+                key={item.id}
+                className={`border p-3 flex gap-3.5 ${
+                  item.hidden
+                    ? 'border-dashed border-[rgba(13,13,13,0.35)] bg-[#F3EFEA]/70'
+                    : 'border-[#0D0D0D] bg-[#FFFFFF]'
+                }`}
+              >
+                <img
+                  src={getSphereThumbPath(item.coverImage)}
+                  alt={item.title.tr}
+                  loading="lazy"
+                  className="w-24 aspect-[3/4] object-cover object-top border border-[rgba(13,13,13,0.12)] shrink-0"
+                />
+                <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
+                  <div>
+                    <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                      <span className="font-bold">{item.code}</span>
+                      <span className="uppercase opacity-65">
+                        {item.line === 'modest' ? 'TESETTÜR' : item.line === 'both' ? 'HER İKİSİ' : 'KLASİK'}
+                      </span>
+                    </div>
+                    <h3 className="font-serif text-xl truncate mt-0.5">{item.title.tr}</h3>
+                    <p className="font-mono text-[10px] opacity-60 truncate">
+                      {item.categories.join(', ')}
+                    </p>
+                  </div>
+
+                  {/* ONE-TAP CONTROLS */}
+                  <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = collection.map((p) =>
+                          p.id === item.id ? { ...p, hidden: !p.hidden } : p
+                        );
+                        void persistCollection(next, `chore(studio): toggle visibility ${item.code}`);
+                      }}
+                      className={`cursor-pointer border px-2 py-1 uppercase ${
+                        item.hidden
+                          ? 'border-[#0D0D0D] bg-transparent text-[#0D0D0D]'
+                          : 'border-[#0D0D0D] bg-[#0D0D0D] text-[#FAF8F5]'
+                      }`}
+                    >
+                      {item.hidden ? 'GİZLİ (AÇ)' : 'YAYINDA'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = collection.map((p) =>
+                          p.id === item.id ? { ...p, featured: !p.featured } : p
+                        );
+                        void persistCollection(next, `chore(studio): toggle featured ${item.code}`);
+                      }}
+                      className={`cursor-pointer border px-2 py-1 uppercase ${
+                        item.featured
+                          ? 'border-[#C5A880] bg-[#C5A880] text-[#0D0D0D]'
+                          : 'border-[rgba(13,13,13,0.2)]'
+                      }`}
+                    >
+                      ★ VİTRİN
+                    </button>
+
+                    <input
+                      type="number"
+                      min={1}
+                      max={99}
+                      placeholder="SIRA"
+                      value={item.rank ?? ''}
+                      onChange={(e) => {
+                        const v = e.target.value ? Number.parseInt(e.target.value, 10) : null;
+                        const next = collection.map((p) => (p.id === item.id ? { ...p, rank: v } : p));
+                        setCollection(next);
+                      }}
+                      onBlur={() =>
+                        void persistCollection(collection, `chore(studio): rank ${item.code}`)
+                      }
+                      className="w-14 border border-[rgba(13,13,13,0.25)] px-1.5 py-1 text-center"
+                      aria-label="Vitrin sırası"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => cloneAsDraft(item)}
+                      className="cursor-pointer border border-[rgba(13,13,13,0.25)] px-2 py-1 uppercase hover:border-[#0D0D0D]"
+                    >
+                      ⧉ KLONLA
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setEditing(JSON.parse(JSON.stringify(item)) as CoutureProduct)}
+                      className="cursor-pointer border border-[#0D0D0D] px-2 py-1 uppercase hover:bg-[#F3EFEA]"
+                    >
+                      DÜZENLE
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(item)}
+                      className="cursor-pointer border border-[rgba(13,13,13,0.2)] px-2 py-1 uppercase text-red-700 hover:border-red-700"
+                    >
+                      SİL
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </main>
+      )}
+
+      {/* SAFE DELETE MODAL WITH PRE-DELETE DOWNLOAD & ORPHAN CHECK */}
+      {deleteTarget && (
+        <div
+          data-lenis-prevent
+          className="fixed inset-0 z-50 bg-[#0D0D0D]/75 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-md border border-[#0D0D0D] bg-[#FAF8F5] p-6 space-y-4">
+            <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-red-700">
+              GÜVENLİ SİLME ONAYI // {deleteTarget.code}
+            </p>
+            <h3 className="font-serif text-2xl">{deleteTarget.title.tr}</h3>
+            <p className="font-mono text-xs leading-relaxed text-[#0D0D0D]/80">
+              Bu model kalıcı olarak silinecek. Referans kontrolü:{' '}
+              <strong>{deleteOrphanPreview.orphans} yetim görsel</strong> kaldırılacak, başka modellerde kullanılan{' '}
+              <strong>{deleteOrphanPreview.preserved} ortak görsel</strong> korunacak.
+            </p>
+
+            <button
+              type="button"
+              onClick={() => void downloadImagesBeforeDelete(deleteTarget)}
+              className="w-full cursor-pointer border border-[#0D0D0D] bg-[#F3EFEA] py-2.5 font-mono text-[11px] tracking-[0.14em] uppercase hover:bg-[#C5A880]"
+            >
+              ↓ SİLMEDEN ÖNCE GÖRSELLERİ İNDİR ({deleteOrphanPreview.orphans + deleteOrphanPreview.preserved})
+            </button>
+
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void executeSafeDelete(deleteTarget)}
+                className="cursor-pointer border border-red-700 bg-red-700 py-3 font-mono text-[11px] text-white uppercase hover:bg-red-800"
+              >
+                {saving ? 'SİLİNİYOR...' : 'MODELİ SİL'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="cursor-pointer border border-[#0D0D0D] bg-white py-3 font-mono text-[11px] uppercase"
+              >
+                VAZGEÇ
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 02: HOMEPAGE POPUP & SETTINGS */}
+      {tab === 'popup' && config && (
+        <main className="mx-auto max-w-5xl px-4 py-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="space-y-5 border border-[#0D0D0D] bg-[#FFFFFF] p-6">
+            <div className="flex items-center justify-between border-b border-[rgba(13,13,13,0.12)] pb-3">
+              <h2 className="font-mono text-xs tracking-[0.18em] uppercase">
+                02 // HOMEPAGE POPUP AYARLARI
+              </h2>
+              <label className="inline-flex items-center gap-2 font-mono text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={config.popup.enabled}
+                  onChange={(e) => updatePopupField('enabled', e.target.checked)}
+                  className="h-4 w-4 accent-[#0D0D0D]"
+                />
+                AKTİF
+              </label>
+            </div>
+
+            {(['tr', 'en', 'es'] as const).map((loc) => (
+              <div key={loc} className="space-y-2 border border-[rgba(13,13,13,0.12)] p-3 bg-[#FAF8F5]">
+                <p className="font-mono text-[10px] uppercase text-[#C5A880]">DİL: {loc.toUpperCase()}</p>
+                <input
+                  type="text"
+                  value={config.popup.title[loc] || ''}
+                  onChange={(e) =>
+                    updatePopupField('title', { ...config.popup.title, [loc]: e.target.value })
+                  }
+                  placeholder={`Başlık (${loc.toUpperCase()})`}
+                  className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 text-sm"
+                />
+                <textarea
+                  rows={2}
+                  value={config.popup.body[loc] || ''}
+                  onChange={(e) =>
+                    updatePopupField('body', { ...config.popup.body, [loc]: e.target.value })
+                  }
+                  placeholder={`İçerik (${loc.toUpperCase()})`}
+                  className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={config.popup.ctaText[loc] || ''}
+                  onChange={(e) =>
+                    updatePopupField('ctaText', { ...config.popup.ctaText, [loc]: e.target.value })
+                  }
+                  placeholder={`Buton (${loc.toUpperCase()})`}
+                  className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 font-mono text-xs"
+                />
+              </div>
+            ))}
+
+            <div className="space-y-2">
+              <label className="block font-mono text-[10px] uppercase">CTA URL</label>
+              <input
+                type="url"
+                value={config.popup.ctaUrl}
+                onChange={(e) => updatePopupField('ctaUrl', e.target.value)}
+                className="w-full border border-[#0D0D0D] px-3 py-2 font-mono text-xs"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => updatePopupField('ctaUrl', 'https://wa.me/905421131641')}
+                  className="cursor-pointer border border-[rgba(13,13,13,0.25)] px-2.5 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
+                >
+                  İNEGÖL WHATSAPP
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updatePopupField('ctaUrl', 'https://wa.me/34632623300')}
+                  className="cursor-pointer border border-[rgba(13,13,13,0.25)] px-2.5 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
+                >
+                  VALENCIA WHATSAPP
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2 border border-[rgba(13,13,13,0.12)] bg-[#FAF8F5] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="font-mono text-[10px] uppercase">POPUP GÖRSELİ (OPSİYONEL)</label>
+                <div className="flex flex-wrap gap-1.5">
+                  <label className="cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] px-2.5 py-1 font-mono text-[10px] text-[#FAF8F5] uppercase">
+                    {uploadingPopupMedia ? 'YÜKLENİYOR...' : '+ GÖRSEL YÜKLE'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => void handlePopupPhotoUpload(e.target.files)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowPopupMediaPicker((v) => !v)}
+                    className="cursor-pointer border border-[#0D0D0D] bg-white px-2.5 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
+                  >
+                    KÜTÜPHANE ({mediaFiles.length})
+                  </button>
+                  {config.popup.imageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => updatePopupField('imageUrl', '')}
+                      className="cursor-pointer border border-red-700 px-2 py-1 font-mono text-[10px] text-red-700 uppercase"
+                    >
+                      ✕ KALDIR
+                    </button>
+                  )}
+                </div>
+              </div>
+              <input
+                type="text"
+                value={config.popup.imageUrl || ''}
+                onChange={(e) => updatePopupField('imageUrl', e.target.value)}
+                placeholder="/uploads/couture/...webp (boş bırakılırsa görselsiz gösterilir)"
+                className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 font-mono text-xs"
+              />
+              {showPopupMediaPicker && (
+                <div className="border border-[#0D0D0D] bg-white p-2.5 space-y-2 max-h-52 overflow-y-auto">
+                  <input
+                    type="search"
+                    value={mediaQuery}
+                    onChange={(e) => setMediaQuery(e.target.value)}
+                    placeholder="Kütüphanede ara..."
+                    className="w-full border border-[rgba(13,13,13,0.25)] px-2.5 py-1.5 font-mono text-xs"
+                  />
+                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+                    {mediaFiles
+                      .filter((f) => !mediaQuery || f.toLowerCase().includes(mediaQuery.toLowerCase()))
+                      .slice(0, 30)
+                      .map((fname) => {
+                        const url = `/uploads/couture/${fname}`;
+                        return (
+                          <button
+                            key={fname}
+                            type="button"
+                            onClick={() => {
+                              updatePopupField('imageUrl', url);
+                              setShowPopupMediaPicker(false);
+                            }}
+                            className={`cursor-pointer border p-0.5 text-left ${
+                              config.popup.imageUrl === url ? 'border-[#0D0D0D] bg-[#C5A880]/30' : 'border-[rgba(13,13,13,0.16)]'
+                            }`}
+                          >
+                            <img
+                              src={`/uploads/couture/thumbs/${fname}`}
+                              alt={fname}
+                              loading="lazy"
+                              className="w-full aspect-[3/4] object-cover object-top"
+                            />
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 font-mono text-xs">
+              <div>
+                <label className="block text-[10px] uppercase mb-1">Tema</label>
+                <select
+                  value={config.popup.theme}
+                  onChange={(e) =>
+                    updatePopupField('theme', e.target.value as HomepagePopupConfig['theme'])
+                  }
+                  className="w-full border border-[#0D0D0D] px-2 py-2 bg-white"
+                >
+                  <option value="frosted">Frosted Blur</option>
+                  <option value="alabaster">Alabaster</option>
+                  <option value="obsidian">Obsidian Dark</option>
+                  <option value="champagne">Champagne</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] uppercase mb-1">Yazı Tipi</label>
+                <select
+                  value={config.popup.fontFamily || 'cinzel'}
+                  onChange={(e) =>
+                    updatePopupField(
+                      'fontFamily',
+                      e.target.value as HomepagePopupConfig['fontFamily']
+                    )
+                  }
+                  className="w-full border border-[#0D0D0D] px-2 py-2 bg-white"
+                >
+                  <option value="cinzel">Cinzel</option>
+                  <option value="serif">Serif</option>
+                  <option value="sans">Sans</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] uppercase mb-1">Hizalama</label>
+                <select
+                  value={config.popup.align}
+                  onChange={(e) =>
+                    updatePopupField('align', e.target.value as HomepagePopupConfig['align'])
+                  }
+                  className="w-full border border-[#0D0D0D] px-2 py-2 bg-white"
+                >
+                  <option value="left">Sol</option>
+                  <option value="center">Orta</option>
+                  <option value="right">Sağ</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] uppercase mb-1">Gecikme (sn)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={60}
+                  value={config.popup.delaySeconds}
+                  onChange={(e) => updatePopupField('delaySeconds', Number(e.target.value) || 0)}
+                  className="w-full border border-[#0D0D0D] px-2 py-2"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] uppercase mb-1">Oto-Kapanış (sn)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={120}
+                  value={config.popup.autoCloseSeconds}
+                  onChange={(e) => updatePopupField('autoCloseSeconds', Number(e.target.value) || 0)}
+                  className="w-full border border-[#0D0D0D] px-2 py-2"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] uppercase mb-1">Boyut</label>
+                <select
+                  value={config.popup.fontSize || 'md'}
+                  onChange={(e) =>
+                    updatePopupField('fontSize', e.target.value as HomepagePopupConfig['fontSize'])
+                  }
+                  className="w-full border border-[#0D0D0D] px-2 py-2 bg-white"
+                >
+                  <option value="sm">Küçük</option>
+                  <option value="md">Orta</option>
+                  <option value="lg">Büyük</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="border-t border-[rgba(13,13,13,0.12)] pt-4 space-y-2">
+              <p className="font-mono text-[10px] uppercase opacity-65">GOOGLE YORUMLARI URL</p>
+              <input
+                type="url"
+                value={config.socials.googleReviews || 'https://g.page/r/CZAEx6Z8bihPEAE'}
+                onChange={(e) =>
+                  setConfig({
+                    ...config,
+                    socials: { ...config.socials, googleReviews: e.target.value },
+                  })
+                }
+                className="w-full border border-[rgba(13,13,13,0.25)] px-3 py-2 font-mono text-xs"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void persistConfig(config)}
+              className="w-full cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] py-3.5 font-mono text-xs tracking-[0.2em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D]"
+            >
+              {saving ? 'KAYDEDİLİYOR...' : 'POPUP & AYARLARI KAYDET ✓'}
+            </button>
+          </div>
+
+          {/* LIVE INTERACTIVE POPUP PREVIEW */}
+          <div className="space-y-4">
+            <p className="font-mono text-[10px] tracking-[0.2em] uppercase opacity-60">
+              CANLI POPUP ÖNİZLEMESİ
+            </p>
+            <div className="relative min-h-[360px] border border-[rgba(13,13,13,0.16)] bg-[linear-gradient(135deg,#EAE3D6_0%,#FAF8F5_100%)] p-6 flex items-end justify-center">
+              <div
+                className={`w-full max-w-sm border border-[#0D0D0D] p-6 ${
+                  config.popup.theme === 'obsidian'
+                    ? 'bg-[#0D0D0D] text-[#FAF8F5]'
+                    : config.popup.theme === 'champagne'
+                      ? 'bg-[#C5A880]/95 text-[#0D0D0D]'
+                      : config.popup.theme === 'frosted'
+                        ? 'bg-[#FAF8F5]/80 text-[#0D0D0D] backdrop-blur-lg'
+                        : 'bg-[#FAF8F5] text-[#0D0D0D]'
+                }`}
+              >
+                <div className="flex items-start justify-between">
+                  <span className="font-mono text-[10px] tracking-[0.22em] text-[#C5A880] uppercase">
+                    02 // ATELIER NOTE
+                  </span>
+                  <span className="font-mono text-xs border border-[rgba(13,13,13,0.2)] px-1.5">✕</span>
+                </div>
+                {config.popup.imageUrl && config.popup.imageUrl.trim().length > 0 && (
+                  <div className="mt-3 aspect-[4/3] w-full overflow-hidden border border-[rgba(13,13,13,0.16)] bg-[#F3EFEA]">
+                    <img
+                      src={config.popup.imageUrl}
+                      alt={config.popup.title.tr || 'Popup preview'}
+                      className="h-full w-full object-cover object-top"
+                    />
+                  </div>
+                )}
+                <h3
+                  className={`mt-3 uppercase tracking-[0.06em] leading-tight ${
+                    config.popup.fontFamily === 'cinzel'
+                      ? "font-[Cinzel,'Cormorant_Garamond',Georgia,serif]"
+                      : config.popup.fontFamily === 'sans'
+                        ? 'font-sans'
+                        : 'font-serif'
+                  } ${
+                    config.popup.fontSize === 'sm'
+                      ? 'text-lg'
+                      : config.popup.fontSize === 'lg'
+                        ? 'text-3xl'
+                        : 'text-2xl'
+                  }`}
+                >
+                  {config.popup.title.tr}
+                </h3>
+                <p
+                  className={`mt-2 leading-relaxed opacity-85 ${
+                    config.popup.fontSize === 'sm'
+                      ? 'text-xs'
+                      : config.popup.fontSize === 'lg'
+                        ? 'text-base'
+                        : 'text-sm'
+                  }`}
+                >
+                  {config.popup.body.tr}
+                </p>
+                {config.popup.ctaText.tr && config.popup.ctaUrl && (
+                  <a
+                    href={config.popup.ctaUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-5 flex items-center justify-between border border-[#0D0D0D] bg-[#0D0D0D] px-4 py-3 font-mono text-[11px] tracking-[0.2em] text-[#FAF8F5] uppercase"
+                  >
+                    <span>{config.popup.ctaText.tr}</span>
+                    <span>↗</span>
+                  </a>
+                )}
+                <p className="mt-3 font-mono text-[9px] tracking-[0.14em] opacity-55 uppercase">
+                  Dışına tıklama / ESC ile kapanır · Gecikme: {config.popup.delaySeconds}s · Oto:{' '}
+                  {config.popup.autoCloseSeconds > 0 ? `${config.popup.autoCloseSeconds}s` : 'Kapalı'}
+                </p>
+              </div>
+            </div>
+          </div>
+        </main>
+      )}
+
+      {/* PRODUCT EDITOR DRAWER */}
+      {editing && (
+        <div
+          data-lenis-prevent
+          className="fixed inset-0 z-50 bg-[#0D0D0D]/70 backdrop-blur-sm flex justify-end"
+        >
+          <div className="w-full max-w-2xl h-dvh overflow-y-auto bg-[#FAF8F5] border-l border-[#0D0D0D] p-6 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(13,13,13,0.14)] pb-4">
+              <div>
+                <p className="font-mono text-[10px] text-[#C5A880] uppercase">
+                  MODEL EDİTÖRÜ // {editing.code} (OTO-TASLAK AKTİF)
+                </p>
+                <h2 className="font-serif text-2xl">{editing.title.tr || editing.code}</h2>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(null);
+                    try {
+                      const raw = localStorage.getItem(DRAFT_KEY);
+                      if (raw) setRecoveryDraft(JSON.parse(raw) as SavedDraftEnvelope);
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="cursor-pointer border border-[#0D0D0D] px-3 py-1.5 font-mono text-xs"
+                  title="Editörü kapat (taslak kurtarma için saklanır)"
+                >
+                  ✕ GİZLE
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 font-mono text-xs">
+              <div>
+                <label className="block text-[10px] uppercase mb-1">Model Kodu</label>
+                <input
+                  type="text"
+                  value={editing.code}
+                  onChange={(e) => setEditing({ ...editing, code: e.target.value })}
+                  className="w-full border border-[#0D0D0D] bg-white px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] uppercase mb-1">URL Slug</label>
+                <input
+                  type="text"
+                  value={editing.slug}
+                  onChange={(e) => setEditing({ ...editing, slug: slugifyTr(e.target.value) })}
+                  className="w-full border border-[#0D0D0D] bg-white px-3 py-2"
+                />
+              </div>
+              <div className="col-span-2 sm:col-span-1">
+                <label className="block text-[10px] uppercase mb-1">Hat / Tesettür Uyumu</label>
+                <select
+                  value={editing.line}
+                  onChange={(e) => setEditing({ ...editing, line: e.target.value as CoutureLine })}
+                  className="w-full border border-[#0D0D0D] bg-white px-3 py-2"
+                >
+                  <option value="classic">Klasik</option>
+                  <option value="modest">Tesettür</option>
+                  <option value="both">Her İkisi (Uyumlu)</option>
+                </select>
+              </div>
+            </div>
+
+            {/* CATEGORIES */}
+            <div>
+              <p className="font-mono text-[10px] uppercase mb-2 opacity-65">KATEGORİLER</p>
+              <div className="flex flex-wrap gap-1.5">
+                {categoriesList.map((cat) => {
+                  const active = editing.categories.includes(cat.slug);
+                  return (
+                    <button
+                      key={cat.slug}
+                      type="button"
+                      onClick={() => {
+                        const nextCats = active
+                          ? editing.categories.filter((c) => c !== cat.slug)
+                          : [...editing.categories, cat.slug];
+                        setEditing({ ...editing, categories: nextCats.length ? nextCats : ['gelinlik'] });
+                      }}
+                      className={`cursor-pointer border px-2.5 py-1 font-mono text-[10px] uppercase ${
+                        active ? 'border-[#0D0D0D] bg-[#0D0D0D] text-[#FAF8F5]' : 'border-[rgba(13,13,13,0.2)] bg-white'
+                      }`}
+                    >
+                      {cat.label.tr}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* AGGREGATED ATTRIBUTES POOL + NEW ATTRIBUTE CREATOR */}
+            <div className="space-y-4 border border-[rgba(13,13,13,0.14)] bg-white p-4">
+              <p className="font-mono text-[10px] uppercase opacity-65">
+                ÖZELLİK HAVUZU (MEVCUT + YENİ ÖZELLİK EKLE)
+              </p>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 font-mono text-xs">
+                <div>
+                  <label className="block text-[10px] uppercase mb-1">Silüet</label>
+                  <select
+                    value={editing.specs.silhouette || ''}
+                    onChange={(e) =>
+                      setEditing({ ...editing, specs: { ...editing.specs, silhouette: e.target.value } })
+                    }
+                    className="w-full border border-[#0D0D0D] bg-white px-2 py-2"
+                  >
+                    <option value="">Seçiniz</option>
+                    {attrPools.silhouettes.map((opt) => (
+                      <option key={opt.key} value={opt.key}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] uppercase mb-1">Yaka</label>
+                  <select
+                    value={editing.specs.neckline || ''}
+                    onChange={(e) =>
+                      setEditing({ ...editing, specs: { ...editing.specs, neckline: e.target.value } })
+                    }
+                    className="w-full border border-[#0D0D0D] bg-white px-2 py-2"
+                  >
+                    <option value="">Seçiniz</option>
+                    {attrPools.necklines.map((opt) => (
+                      <option key={opt.key} value={opt.key}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] uppercase mb-1">Kol</label>
+                  <select
+                    value={editing.specs.sleeve || ''}
+                    onChange={(e) =>
+                      setEditing({ ...editing, specs: { ...editing.specs, sleeve: e.target.value } })
+                    }
+                    className="w-full border border-[#0D0D0D] bg-white px-2 py-2"
+                  >
+                    <option value="">Seçiniz</option>
+                    {attrPools.sleeves.map((opt) => (
+                      <option key={opt.key} value={opt.key}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] uppercase mb-1">Kuyruk (Train)</label>
+                  <select
+                    value={editing.specs.train || ''}
+                    onChange={(e) =>
+                      setEditing({ ...editing, specs: { ...editing.specs, train: e.target.value } })
+                    }
+                    className="w-full border border-[#0D0D0D] bg-white px-2 py-2"
+                  >
+                    <option value="">Seçiniz</option>
+                    {attrPools.trains.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] uppercase mb-1">Sezon</label>
+                  <select
+                    value={editing.specs.season || ''}
+                    onChange={(e) =>
+                      setEditing({ ...editing, specs: { ...editing.specs, season: e.target.value } })
+                    }
+                    className="w-full border border-[#0D0D0D] bg-white px-2 py-2"
+                  >
+                    <option value="">Seçiniz</option>
+                    {attrPools.seasons.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* MULTI-SELECT FABRICS */}
+              <div>
+                <p className="font-mono text-[10px] uppercase mb-1.5 opacity-65">KUMAŞLAR (ÇOKLU SEÇİM)</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {attrPools.fabrics.map((opt) => {
+                    const selected = (editing.specs.fabric || '')
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+                    const active = selected.includes(opt.key);
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => {
+                          const next = active
+                            ? selected.filter((f) => f !== opt.key)
+                            : [...selected, opt.key];
+                          setEditing({ ...editing, specs: { ...editing.specs, fabric: next.join(', ') } });
+                        }}
+                        className={`cursor-pointer border px-2 py-1 font-mono text-[10px] ${
+                          active ? 'border-[#0D0D0D] bg-[#0D0D0D] text-[#FAF8F5]' : 'border-[rgba(13,13,13,0.2)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* MULTI-SELECT SIZES */}
+              <div>
+                <p className="font-mono text-[10px] uppercase mb-1.5 opacity-65">BEDEN SEÇENEKLERİ</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {attrPools.sizes.map((size) => {
+                    const current = editing.specs.sizes || [];
+                    const active = current.includes(size);
+                    return (
+                      <button
+                        key={size}
+                        type="button"
+                        onClick={() => {
+                          const next = active ? current.filter((s) => s !== size) : [...current, size];
+                          setEditing({ ...editing, specs: { ...editing.specs, sizes: next } });
+                        }}
+                        className={`cursor-pointer border px-2 py-1 font-mono text-[10px] ${
+                          active ? 'border-[#0D0D0D] bg-[#0D0D0D] text-[#FAF8F5]' : 'border-[rgba(13,13,13,0.2)]'
+                        }`}
+                      >
+                        {size}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* ADD NEW ATTRIBUTE VALUE */}
+              <div className="flex flex-wrap gap-2 border-t border-[rgba(13,13,13,0.1)] pt-3 font-mono text-xs">
+                <select
+                  value={newAttrGroup}
+                  onChange={(e) =>
+                    setNewAttrGroup(e.target.value as typeof newAttrGroup)
+                  }
+                  className="border border-[#0D0D0D] bg-[#FAF8F5] px-2 py-1.5 text-[11px]"
+                >
+                  <option value="fabrics">Yeni Kumaş</option>
+                  <option value="silhouettes">Yeni Silüet</option>
+                  <option value="necklines">Yeni Yaka</option>
+                  <option value="sleeves">Yeni Kol</option>
+                  <option value="trains">Yeni Kuyruk</option>
+                  <option value="seasons">Yeni Sezon</option>
+                  <option value="sizes">Yeni Beden</option>
+                </select>
+                <input
+                  type="text"
+                  value={newAttrValue}
+                  onChange={(e) => setNewAttrValue(e.target.value)}
+                  placeholder="Yeni özellik değeri..."
+                  className="flex-1 min-w-[140px] border border-[#0D0D0D] px-2.5 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => void addNewAttributeToPool()}
+                  className="cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] px-3 py-1.5 text-[10px] text-[#FAF8F5] uppercase"
+                >
+                  + EKLE VE SEÇ
+                </button>
+              </div>
+            </div>
+
+            {/* COUTURE COLOR SWATCHES + NEW COLOR CREATOR */}
+            <div className="space-y-3 border border-[rgba(13,13,13,0.14)] bg-white p-4">
+              <p className="font-mono text-[10px] uppercase opacity-65">COUTURE RENK KARTELASI</p>
+              <div className="flex flex-wrap gap-2">
+                {attrPools.colors.map((sw) => {
+                  const current = editing.specs.colors || [];
+                  const active = current.includes(sw.name);
+                  return (
+                    <button
+                      key={sw.name}
+                      type="button"
+                      onClick={() => {
+                        const next = active ? current.filter((c) => c !== sw.name) : [...current, sw.name];
+                        setEditing({ ...editing, specs: { ...editing.specs, colors: next } });
+                      }}
+                      className={`cursor-pointer inline-flex items-center gap-2 border px-2.5 py-1.5 font-mono text-[10px] ${
+                        active
+                          ? 'border-[#0D0D0D] bg-[#0D0D0D] text-[#FAF8F5]'
+                          : 'border-[rgba(13,13,13,0.22)] bg-[#FAF8F5]'
+                      }`}
+                    >
+                      <span
+                        className="inline-block w-3 h-3 border border-[#0D0D0D]/30 shrink-0"
+                        style={{ backgroundColor: sw.hex }}
+                      />
+                      <span>{sw.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 border-t border-[rgba(13,13,13,0.1)] pt-3 font-mono text-xs">
+                <input
+                  type="color"
+                  value={newColorHex}
+                  onChange={(e) => setNewColorHex(e.target.value)}
+                  className="w-9 h-9 border border-[#0D0D0D] p-0.5 cursor-pointer"
+                  aria-label="Yeni renk tonu"
+                />
+                <input
+                  type="text"
+                  value={newColorName}
+                  onChange={(e) => setNewColorName(e.target.value)}
+                  placeholder="Yeni Renk Adı (ör. Kırık Şampanya)"
+                  className="flex-1 min-w-[160px] border border-[#0D0D0D] px-2.5 py-2 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => void addNewColorSwatch()}
+                  className="cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] px-3 py-2 text-[10px] text-[#FAF8F5] uppercase"
+                >
+                  + YENİ RENK EKLE
+                </button>
+              </div>
+            </div>
+
+            {/* SEARCH KEYWORDS */}
+            <div className="space-y-2 border border-[rgba(13,13,13,0.14)] bg-white p-4">
+              <p className="font-mono text-[10px] uppercase opacity-65">
+                ARAMA ANAHTAR KELİMELERİ (SPOTLIGHT INDEX)
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {(editing.keywords || []).map((kw) => (
+                  <span
+                    key={kw}
+                    className="inline-flex items-center gap-1.5 border border-[rgba(13,13,13,0.25)] bg-[#FAF8F5] px-2 py-0.5 font-mono text-[10px]"
+                  >
+                    <span>{kw}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditing({
+                          ...editing,
+                          keywords: (editing.keywords || []).filter((k) => k !== kw),
+                        })
+                      }
+                      className="cursor-pointer text-red-700 font-bold"
+                    >
+                      ✕
+                    </button>
+                  </span>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={keywordInput}
+                  onChange={(e) => setKeywordInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault();
+                      const val = keywordInput.replace(/,/g, '').trim();
+                      if (val) {
+                        setEditing({
+                          ...editing,
+                          keywords: Array.from(new Set([...(editing.keywords || []), val])),
+                        });
+                        setKeywordInput('');
+                      }
+                    }
+                  }}
+                  placeholder="Anahtar kelime yazıp Enter’a basın (ör. helenistik, inci işleme)..."
+                  className="flex-1 border border-[#0D0D0D] px-3 py-2 font-mono text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const val = keywordInput.trim();
+                    if (!val) return;
+                    setEditing({
+                      ...editing,
+                      keywords: Array.from(new Set([...(editing.keywords || []), val])),
+                    });
+                    setKeywordInput('');
+                  }}
+                  className="cursor-pointer border border-[#0D0D0D] px-3 py-2 font-mono text-[10px] uppercase"
+                >
+                  + EKLE
+                </button>
+              </div>
+            </div>
+
+            {/* TITLES & EDITORIAL NOTES + TEMPLATE AUTO-FILL */}
+            <div className="space-y-3 border border-[rgba(13,13,13,0.14)] bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-mono text-[10px] uppercase opacity-65">BAŞLIK & EDİTORYAL HİKAYE</p>
+                <button
+                  type="button"
+                  onClick={autoFillTranslations}
+                  className="cursor-pointer border border-[#0D0D0D] bg-[#F3EFEA] px-3 py-1 font-mono text-[10px] uppercase hover:bg-[#C5A880]"
+                >
+                  [ ✦ TR METNİNİ ŞABLONLA EN/ES DOLDUR ]
+                </button>
+              </div>
+
+              {(['tr', 'en', 'es'] as const).map((loc) => (
+                <div key={loc} className="space-y-1.5 border-t border-[rgba(13,13,13,0.1)] pt-2">
+                  <input
+                    type="text"
+                    value={editing.title[loc] || ''}
+                    onChange={(e) =>
+                      setEditing({ ...editing, title: { ...editing.title, [loc]: e.target.value } })
+                    }
+                    placeholder={`Model Adı (${loc.toUpperCase()})`}
+                    className="w-full border border-[rgba(13,13,13,0.25)] px-3 py-2 text-sm"
+                  />
+                  <textarea
+                    rows={2}
+                    value={editing.editorialNote[loc] || ''}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        editorialNote: { ...editing.editorialNote, [loc]: e.target.value },
+                      })
+                    }
+                    placeholder={`Editoryal Not (${loc.toUpperCase()})`}
+                    className="w-full border border-[rgba(13,13,13,0.25)] px-3 py-2 text-xs"
+                  />
+                </div>
+              ))}
+            </div>
+
+            {/* SMART RUNWAY URL */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="font-mono text-[10px] uppercase">RUNWAY VİDEO / REEL URL</label>
+                {isValidRunwayUrl(editing.videoUrl) ? (
+                  <span className="bg-[#C5A880] px-2 py-0.5 font-mono text-[9px] uppercase">
+                    ▶ RUNWAY AKTİF
+                  </span>
+                ) : (
+                  <span className="font-mono text-[9px] opacity-55">Opsiyonel (/reel/, /p/, .mp4)</span>
+                )}
+              </div>
+              <input
+                type="url"
+                value={editing.videoUrl || ''}
+                onChange={(e) => setEditing({ ...editing, videoUrl: e.target.value || null })}
+                placeholder="https://www.instagram.com/reel/..."
+                className="w-full border border-[#0D0D0D] bg-white px-3 py-2 font-mono text-xs"
+              />
+            </div>
+
+            {/* BULK DRAG-DROP PHOTO UPLOAD + SHARED MEDIA LIBRARY */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDraggingFiles(true);
+              }}
+              onDragLeave={() => setIsDraggingFiles(false)}
+              onDrop={handleDropZone}
+              className={`space-y-3 border-2 p-4 transition-colors ${
+                isDraggingFiles
+                  ? 'border-[#0D0D0D] bg-[#C5A880]/25 border-dashed'
+                  : 'border-[rgba(13,13,13,0.18)] bg-white'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-mono text-[10px] uppercase">
+                    TOPLU GÖRSEL YÜKLEME (SÜRÜKLE-BIRAK & sRGB WEBP)
+                  </p>
+                  <p className="font-mono text-[9px] opacity-55">
+                    Örn. dosya adı: {slugifyTr(editing.code)}-{slugifyTr(editing.title.tr || 'couture')}-01.webp
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <label className="cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] px-3 py-1.5 font-mono text-[10px] text-[#FAF8F5] uppercase">
+                    {uploadingMedia ? 'OPTİMİZE EDİLİYOR...' : '+ ÇOKLU SEÇ'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => void handlePhotoUpload(e.target.files)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowMediaPicker((v) => !v)}
+                    className="cursor-pointer border border-[#0D0D0D] px-3 py-1.5 font-mono text-[10px] uppercase"
+                  >
+                    KÜTÜPHANE ({mediaFiles.length})
+                  </button>
+                </div>
+              </div>
+
+              {showMediaPicker && (
+                <div className="border border-[#0D0D0D] bg-[#FAF8F5] p-3 space-y-2 max-h-64 overflow-y-auto">
+                  <input
+                    type="search"
+                    value={mediaQuery}
+                    onChange={(e) => setMediaQuery(e.target.value)}
+                    placeholder="Kütüphane dosya ara..."
+                    className="w-full border border-[rgba(13,13,13,0.3)] bg-white px-2.5 py-1.5 font-mono text-xs"
+                  />
+                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+                    {mediaFiles
+                      .filter((f) => !mediaQuery || f.toLowerCase().includes(mediaQuery.toLowerCase()))
+                      .slice(0, 36)
+                      .map((fname) => {
+                        const url = `/uploads/couture/${fname}`;
+                        return (
+                          <button
+                            key={fname}
+                            type="button"
+                            onClick={() =>
+                              setEditing({
+                                ...editing,
+                                gallery: editing.gallery.includes(url)
+                                  ? editing.gallery
+                                  : [...editing.gallery, url],
+                              })
+                            }
+                            className="cursor-pointer border border-[rgba(13,13,13,0.16)] hover:border-[#0D0D0D] text-left"
+                          >
+                            <img
+                              src={`/uploads/couture/thumbs/${fname}`}
+                              alt={fname}
+                              loading="lazy"
+                              className="w-full aspect-[3/4] object-cover object-top"
+                            />
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                {Array.from(new Set([editing.coverImage, ...editing.gallery].filter(Boolean))).map(
+                  (url) => {
+                    const isCover = url === editing.coverImage;
+                    return (
+                      <div key={url} className="border border-[rgba(13,13,13,0.22)] p-1.5 space-y-1.5">
+                        <img
+                          src={getSphereThumbPath(url)}
+                          alt=""
+                          className="w-full aspect-[3/4] object-cover object-top"
+                        />
+                        <div className="flex items-center justify-between gap-1 font-mono text-[9px]">
+                          <button
+                            type="button"
+                            onClick={() => setEditing({ ...editing, coverImage: url })}
+                            className={`cursor-pointer px-1.5 py-0.5 ${
+                              isCover ? 'bg-[#C5A880] text-[#0D0D0D]' : 'border border-[rgba(13,13,13,0.25)]'
+                            }`}
+                          >
+                            {isCover ? '★ ANA' : 'ANA YAP'}
+                          </button>
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => moveGalleryImage(url, -1)}
+                              className="cursor-pointer border border-[rgba(13,13,13,0.2)] px-1"
+                              title="Sola taşı"
+                            >
+                              ←
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => moveGalleryImage(url, 1)}
+                              className="cursor-pointer border border-[rgba(13,13,13,0.2)] px-1"
+                              title="Sağa taşı"
+                            >
+                              →
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditing({
+                                  ...editing,
+                                  gallery: editing.gallery.filter((g) => g !== url),
+                                })
+                              }
+                              className="cursor-pointer text-red-700 px-1"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+                )}
+              </div>
+            </div>
+
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void saveEditingProduct()}
+                className="flex-1 cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] py-3.5 font-mono text-xs tracking-[0.18em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D]"
+              >
+                {saving ? 'KAYDEDİLİYOR...' : 'MODELİ KAYDET ✓'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditing(null);
+                  clearDraftStorage();
+                }}
+                className="cursor-pointer border border-[#0D0D0D] px-4 py-3.5 font-mono text-xs uppercase text-red-700"
+              >
+                İPTAL (TASLAĞI SİL)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

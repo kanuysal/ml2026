@@ -1,0 +1,169 @@
+---
+import { siteConfig } from '../lib/couture';
+import type { SupportedLocale } from '../types/couture';
+
+interface Props {
+  locale: SupportedLocale;
+}
+
+const { locale } = Astro.props;
+const popup = siteConfig.popup;
+const hasImage = Boolean(popup.imageUrl && popup.imageUrl.trim().length > 0);
+const hasCta = Boolean((popup.ctaText[locale] || popup.ctaText.tr || '').trim() && popup.ctaUrl?.trim());
+
+const fontClass =
+  popup.fontFamily === 'cinzel'
+    ? "font-[Cinzel,'Cormorant_Garamond',Georgia,serif]"
+    : popup.fontFamily === 'sans'
+      ? 'font-sans'
+      : 'font-serif';
+
+const titleSizeClass =
+  popup.fontSize === 'sm' ? 'text-[18px]' : popup.fontSize === 'lg' ? 'text-[27px]' : 'text-[22px]';
+const bodySizeClass =
+  popup.fontSize === 'sm' ? 'text-[12px]' : popup.fontSize === 'lg' ? 'text-[15px]' : 'text-[13px]';
+
+const alignFlexClass =
+  popup.align === 'left'
+    ? 'items-end justify-start'
+    : popup.align === 'center'
+      ? 'items-center justify-center'
+      : 'items-end justify-end';
+
+const themeClass =
+  popup.theme === 'obsidian'
+    ? 'bg-[#0D0D0D] text-[#FAF8F5] border-[#0D0D0D]'
+    : popup.theme === 'champagne'
+      ? 'bg-[#C5A880]/95 text-[#0D0D0D] border-[#0D0D0D] backdrop-blur-md'
+      : popup.theme === 'frosted'
+        ? 'bg-[#FAF8F5]/88 text-[#0D0D0D] border-[#0D0D0D] backdrop-blur-xl'
+        : 'bg-[#FAF8F5] text-[#0D0D0D] border-[#0D0D0D]';
+---
+
+{popup.enabled && (
+  <div
+    id="ml-popup-backdrop"
+    data-delay={popup.delaySeconds}
+    data-autoclose={popup.autoCloseSeconds}
+    data-lenis-prevent
+    class:list={[
+      'fixed inset-0 z-50 hidden flex bg-[#0D0D0D]/45 p-[16px] md:p-[28px] backdrop-blur-[4px] opacity-0 transition-opacity duration-[450ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
+      alignFlexClass,
+    ]}
+    role="dialog"
+    aria-modal="true"
+    aria-label={popup.title[locale] || popup.title.tr}
+  >
+    <aside
+      id="ml-homepage-popup"
+      class:list={[
+        'w-full max-w-[400px] border p-[22px] shadow-none translate-y-[12px] transition-transform duration-[550ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
+        themeClass,
+      ]}
+    >
+      <div class="flex items-start justify-between gap-[14px]">
+        <p class="font-mono text-[10px] tracking-[0.22em] text-[#C5A880] uppercase">
+          02 // ATELIER NOTE
+        </p>
+        <button
+          type="button"
+          id="ml-popup-close"
+          aria-label="Close"
+          class="font-mono text-[11px] uppercase px-[8px] py-[4px] border border-[rgba(13,13,13,0.22)] hover:border-current transition-colors cursor-pointer"
+        >
+          ✕
+        </button>
+      </div>
+
+      {hasImage && (
+        <div class="mt-[14px] aspect-[4/3] w-full overflow-hidden border border-[rgba(13,13,13,0.16)] bg-[#F3EFEA]">
+          <img
+            src={popup.imageUrl}
+            alt={popup.title[locale] || popup.title.tr}
+            loading="lazy"
+            class="h-full w-full object-cover object-top"
+          />
+        </div>
+      )}
+
+      <h3 class:list={['mt-[14px] uppercase tracking-[0.06em] leading-[1.2]', fontClass, titleSizeClass]}>
+        {popup.title[locale] || popup.title.tr}
+      </h3>
+
+      <p class:list={['mt-[8px] leading-[1.55] opacity-85', bodySizeClass]}>
+        {popup.body[locale] || popup.body.tr}
+      </p>
+
+      {hasCta && (
+        <a
+          href={popup.ctaUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="mt-[18px] inline-flex w-full items-center justify-between border border-[#0D0D0D] bg-[#0D0D0D] px-[16px] py-[12px] font-mono text-[11px] tracking-[0.2em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D] hover:border-[#C5A880] transition-colors"
+        >
+          <span>{popup.ctaText[locale] || popup.ctaText.tr}</span>
+          <span>↗</span>
+        </a>
+      )}
+    </aside>
+  </div>
+)}
+
+<script>
+  const backdropEl = document.getElementById('ml-popup-backdrop');
+  const popupEl = document.getElementById('ml-homepage-popup');
+  const closeBtn = document.getElementById('ml-popup-close');
+
+  if (backdropEl && popupEl && !sessionStorage.getItem('ml_popup_dismissed')) {
+    const rawDelay = Number(backdropEl.dataset.delay);
+    const delayMs = (Number.isFinite(rawDelay) ? Math.max(0, rawDelay) : 4) * 1000;
+    const rawAutoClose = Number(backdropEl.dataset.autoclose);
+    const autoCloseMs = (Number.isFinite(rawAutoClose) ? Math.max(0, rawAutoClose) : 0) * 1000;
+
+    let autoCloseTimer: number | undefined;
+
+    const dismiss = () => {
+      if (autoCloseTimer !== undefined) {
+        window.clearTimeout(autoCloseTimer);
+        autoCloseTimer = undefined;
+      }
+      backdropEl.classList.add('opacity-0');
+      popupEl.classList.add('translate-y-[12px]');
+      try {
+        sessionStorage.setItem('ml_popup_dismissed', '1');
+      } catch {}
+      window.setTimeout(() => {
+        backdropEl.classList.add('hidden');
+      }, 360);
+    };
+
+    closeBtn?.addEventListener('click', dismiss);
+
+    // Click anywhere outside the popup card dismisses cleanly
+    backdropEl.addEventListener('click', (e) => {
+      const target = e.target as Node | null;
+      if (target && !popupEl.contains(target)) {
+        dismiss();
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !backdropEl.classList.contains('hidden')) {
+        dismiss();
+      }
+    });
+
+    window.setTimeout(() => {
+      if (!sessionStorage.getItem('ml_popup_dismissed')) {
+        backdropEl.classList.remove('hidden');
+        requestAnimationFrame(() => {
+          backdropEl.classList.remove('opacity-0');
+          popupEl.classList.remove('translate-y-[12px]');
+        });
+        if (autoCloseMs > 0) {
+          autoCloseTimer = window.setTimeout(dismiss, autoCloseMs);
+        }
+      }
+    }, delayMs);
+  }
+</script>

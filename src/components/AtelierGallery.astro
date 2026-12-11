@@ -1,0 +1,168 @@
+---
+import '../styles/global.css';
+import CookieConsent from './CookieConsent.astro';
+import {
+  LOCALE_META,
+  SUPPORTED_LOCALES,
+  getLocalizedPath,
+  getProductPath,
+  getSwitchLocalePath,
+  getUi,
+} from '../i18n/ui';
+import { translateCoutureTerm, translateFabricList, translateLineLabel } from '../i18n/couture-taxonomy';
+import { getSphereThumbPath, getVisibleProducts, isValidRunwayUrl, siteConfig } from '../lib/couture';
+import { buildGeneralWhatsappUrl } from '../lib/whatsapp';
+import {
+  AtelierSphereApp,
+  type AtelierGalleryCategory,
+  type AtelierGalleryProduct,
+} from './atelier-gallery/AtelierSphereApp';
+import rawCollection from '../data/collection.json';
+import type { CoutureProduct, SupportedLocale } from '../types/couture';
+
+interface Props {
+  locale: SupportedLocale;
+}
+
+const { locale } = Astro.props;
+const ui = getUi(locale);
+const meta = LOCALE_META[locale];
+
+const visibleProducts = getVisibleProducts(rawCollection as CoutureProduct[], locale);
+
+const items: AtelierGalleryProduct[] = visibleProducts.map((p) => {
+  const fabricKeys = (p.specs.fabric ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return {
+    slug: p.slug,
+    code: p.code,
+    title: p.title[locale] || p.title.tr,
+    line: p.line,
+    modestCompatible: p.line === 'modest' || p.line === 'both' || p.specs.modestCompatible === true,
+    lineLabel: translateLineLabel(p.line, locale),
+    categories: p.categories,
+    fabrics: fabricKeys,
+    fabricDisplay: translateFabricList(p.specs.fabric, locale),
+    silhouetteDisplay: translateCoutureTerm('silhouette', p.specs.silhouette, locale),
+    thumbImage: getSphereThumbPath(p.coverImage),
+    coverImage: p.coverImage,
+    hasRunway: isValidRunwayUrl(p.videoUrl),
+    url: getProductPath(locale, p.slug),
+  };
+});
+
+const categories: AtelierGalleryCategory[] = siteConfig.categories
+  .slice()
+  .sort((a, b) => a.order - b.order)
+  .map((c) => ({
+    slug: c.slug,
+    label: c.label[locale],
+    modestLabel: c.modestLabel?.[locale] || c.label[locale],
+  }));
+
+const fabricOptionsMap = new Map<string, string>();
+for (const item of items) {
+  for (const fk of item.fabrics) {
+    if (!fabricOptionsMap.has(fk)) {
+      fabricOptionsMap.set(fk, translateCoutureTerm('fabric', fk, locale));
+    }
+  }
+}
+const fabricOptions = Array.from(fabricOptionsMap.entries())
+  .map(([key, label]) => ({ key, label }))
+  .sort((a, b) => a.label.localeCompare(b.label, locale));
+
+const canonicalPath = Astro.url.pathname.replace(/\/$/, '') || '/';
+const locales = SUPPORTED_LOCALES.map((loc) => ({
+  code: loc,
+  label: LOCALE_META[loc].label,
+  href: getSwitchLocalePath(canonicalPath, loc),
+}));
+
+const quoteByLocale: Record<SupportedLocale, string> = {
+  tr: 'Her dikişte bir rüya, her detayda asalet. Seçili koleksiyon küresini keşfetmek için sürükleyin, odaklanmak için bir silüete dokunun.',
+  en: 'A dream in every stitch, elegance in every detail. Drag to orbit the category sphere and click any silhouette to open its editorial issue.',
+  es: 'Un sueño en cada puntada, elegancia en cada detalle. Arrastra para girar la esfera y haz clic en cualquier silueta para abrir su revista.',
+};
+
+const resolvedTitle = `${ui.collection.title} | ${siteConfig.seo.siteName}`;
+const resolvedDescription = siteConfig.seo.defaultDescription[locale] || '';
+const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{resolvedTitle}</title>
+    <meta name="description" content={resolvedDescription} />
+    <link rel="canonical" href={canonicalUrl} />
+
+    {SUPPORTED_LOCALES.map((loc) => (
+      <link
+        rel="alternate"
+        hreflang={LOCALE_META[loc].hreflang}
+        href={`${siteConfig.brand.domain}${getSwitchLocalePath(canonicalPath, loc)}`}
+      />
+    ))}
+    <link rel="alternate" hreflang="x-default" href={`${siteConfig.brand.domain}${getSwitchLocalePath(canonicalPath, 'tr')}`} />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={siteConfig.seo.siteName} />
+    <meta property="og:locale" content={meta.ogLocale} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:title" content={resolvedTitle} />
+    <meta property="og:description" content={resolvedDescription} />
+    <meta property="og:image" content={`${siteConfig.brand.domain}${siteConfig.seo.ogImage}`} />
+
+    <link rel="icon" type="image/png" href="/brand/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="/brand/logo-mark.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Instrument+Sans:wght@500;700&family=JetBrains+Mono:wght@400;500&subset=latin,latin-ext&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-alabaster text-obsidian antialiased" style="font-family: 'Instrument Sans', 'Plus Jakarta Sans', sans-serif;">
+    <AtelierSphereApp
+      client:only="react"
+      locale={locale}
+      homeHref={getLocalizedPath(locale, '/')}
+      whatsappUrl={buildGeneralWhatsappUrl(locale)}
+      locales={locales}
+      items={items}
+      categories={categories}
+      fabricOptions={fabricOptions}
+      labels={{
+        atelier: ui.nav.atelier,
+        classic: ui.nav.classic,
+        modest: ui.nav.modest,
+        filterTrigger: ui.collection.filterTrigger,
+        filterClose: ui.collection.filterClose,
+        lineLabel: ui.collection.lineLabel,
+        filterClassic: ui.collection.filterClassic,
+        filterModest: ui.collection.filterModest,
+        categoryLabel: ui.collection.categoryLabel,
+        fabricLabel: ui.collection.fabricLabel,
+        allFabrics: ui.collection.allFabrics,
+        runwayOnly: ui.collection.runwayOnly,
+        gownsUnit: ui.collection.gownsUnit,
+        openMagazine: ui.collection.openMagazine,
+        runwayBadge: ui.collection.runwayBadge,
+        viewGrid: ui.collection.viewGrid,
+        viewSphere: ui.collection.viewSphere,
+        quote: quoteByLocale[locale],
+        emptyState: ui.collection.emptyState,
+        searchLabel: locale === 'tr' ? 'ARA' : locale === 'es' ? 'BUSCAR' : 'SEARCH',
+      }}
+    />
+    <CookieConsent locale={locale} />
+    <script>
+      import '../lib/spotlight-search';
+    </script>
+  </body>
+</html>

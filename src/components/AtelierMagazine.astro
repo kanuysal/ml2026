@@ -1,0 +1,518 @@
+---
+import '../styles/global.css';
+import CookieConsent from './CookieConsent.astro';
+import {
+  LOCALE_META,
+  SUPPORTED_LOCALES,
+  getGalleryPath,
+  getProductPath,
+  getSwitchLocalePath,
+  getUi,
+} from '../i18n/ui';
+import {
+  translateCoutureTerm,
+  translateFabricList,
+  translateLineLabel,
+} from '../i18n/couture-taxonomy';
+import { isValidRunwayUrl, siteConfig } from '../lib/couture';
+import { buildProductWhatsappUrl, getLocaleWhatsappInfo } from '../lib/whatsapp';
+import type { CoutureProduct, SupportedLocale } from '../types/couture';
+
+interface Props {
+  product: CoutureProduct;
+  locale: SupportedLocale;
+}
+
+const { product, locale } = Astro.props;
+const ui = getUi(locale);
+const meta = LOCALE_META[locale];
+
+const title = product.title[locale] || product.title.tr;
+const primaryCatSlug = product.categories[0] ?? 'gelinlik';
+const categoryLabel = translateCoutureTerm('category', primaryCatSlug, locale);
+const lineLabel = translateLineLabel(product.line, locale);
+const isModestCompat =
+  product.line === 'modest' ||
+  product.line === 'both' ||
+  product.specs.modestCompatible === true;
+const modestDisplay = isModestCompat ? ui.product.modestYes : ui.product.modestNo;
+
+const silhouetteDisplay = translateCoutureTerm('silhouette', product.specs.silhouette, locale);
+const fabricDisplay = translateFabricList(product.specs.fabric, locale);
+const necklineDisplay = translateCoutureTerm('neckline', product.specs.neckline, locale);
+const sleeveDisplay = translateCoutureTerm('sleeve', product.specs.sleeve, locale);
+
+const rawNote = (product.editorialNote[locale] || product.editorialNote.tr || '').trim();
+const synthesizeNote = (): string => {
+  const parts = [silhouetteDisplay, fabricDisplay, necklineDisplay].filter(Boolean).join(', ');
+  if (locale === 'tr') {
+    return `${title}, Mina Lidya atölyesinin ${lineLabel.toLowerCase()} estetiğini ${parts || 'özel el işçiliği'} ile birleştiren haute couture bir silüettir.`;
+  }
+  if (locale === 'es') {
+    return `${title} encarna la visión de alta costura de Mina Lidya en su línea ${lineLabel.toLowerCase()}, confeccionado con ${parts || 'artesanía a medida'}.`;
+  }
+  return `${title} embodies Mina Lidya's ${lineLabel.toLowerCase()} couture vision, sculpted with ${parts || 'bespoke handcraft'}.`;
+};
+const editorialNote = rawNote.length >= 60 ? rawNote : synthesizeNote();
+
+const specsRows = [
+  { label: ui.product.codeLabel, value: product.code },
+  { label: ui.product.lineLabel, value: lineLabel },
+  { label: ui.product.modestLabel, value: modestDisplay },
+  { label: ui.product.categoryLabel, value: categoryLabel },
+  ...(silhouetteDisplay ? [{ label: ui.product.silhouetteLabel, value: silhouetteDisplay }] : []),
+  ...(fabricDisplay ? [{ label: ui.product.fabricLabel, value: fabricDisplay }] : []),
+  ...(necklineDisplay ? [{ label: ui.product.necklineLabel, value: necklineDisplay }] : []),
+  ...(sleeveDisplay ? [{ label: ui.product.sleeveLabel, value: sleeveDisplay }] : []),
+];
+
+const showroom =
+  locale === 'tr' ? siteConfig.showrooms[0]! : siteConfig.showrooms[1] ?? siteConfig.showrooms[0]!;
+const waInfo = getLocaleWhatsappInfo(locale);
+const pageFullUrl = `${siteConfig.brand.domain}${getProductPath(locale, product.slug)}`;
+const whatsappUrl = buildProductWhatsappUrl(product, locale, pageFullUrl);
+const hasRunway = isValidRunwayUrl(product.videoUrl);
+const backToSphereUrl = getGalleryPath(
+  locale,
+  primaryCatSlug,
+  product.line === 'modest' ? 'modest' : 'classic'
+);
+
+const gallery = product.gallery.length > 0 ? product.gallery : [product.coverImage];
+
+const canonicalPath = Astro.url.pathname.replace(/\/$/, '') || '/';
+const locales = SUPPORTED_LOCALES.map((loc) => ({
+  code: loc,
+  label: LOCALE_META[loc].label,
+  href: getSwitchLocalePath(canonicalPath, loc),
+}));
+
+const bookData = {
+  locale,
+  code: product.code,
+  title,
+  lineLabel,
+  categoryLabel,
+  issueLabel: ui.product.issueLabel,
+  editorialTitle: ui.product.editorialTitle,
+  editorialNote,
+  specs: specsRows,
+  coverImage: product.coverImage,
+  gallery,
+  colophonTitle: ui.product.colophonTitle,
+  colophonNote: ui.product.colophonNote,
+  showroomAddress: showroom.address,
+  showroomPhone: waInfo.display,
+};
+
+const resolvedTitle = `${title} (${product.code}) | ${siteConfig.seo.siteName}`;
+const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>{resolvedTitle}</title>
+    <meta name="description" content={editorialNote.slice(0, 155)} />
+    <link rel="canonical" href={canonicalUrl} />
+
+    {SUPPORTED_LOCALES.map((loc) => (
+      <link
+        rel="alternate"
+        hreflang={LOCALE_META[loc].hreflang}
+        href={`${siteConfig.brand.domain}${getSwitchLocalePath(canonicalPath, loc)}`}
+      />
+    ))}
+    <link rel="alternate" hreflang="x-default" href={`${siteConfig.brand.domain}${getSwitchLocalePath(canonicalPath, 'tr')}`} />
+
+    <meta property="og:type" content="product" />
+    <meta property="og:site_name" content={siteConfig.seo.siteName} />
+    <meta property="og:locale" content={meta.ogLocale} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:title" content={resolvedTitle} />
+    <meta property="og:description" content={editorialNote.slice(0, 155)} />
+    <meta property="og:image" content={`${siteConfig.brand.domain}${product.coverImage}`} />
+
+    <link rel="icon" type="image/png" href="/brand/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="/brand/logo-mark.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&subset=latin,latin-ext&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body
+    class="h-dvh w-full overflow-hidden flex flex-col text-obsidian antialiased"
+    style="background: radial-gradient(ellipse at 52% 42%, #FAF8F5 0%, #F5F1E8 56%, #EAE3D6 100%);"
+  >
+    <!-- COMPACT EDITORIAL MASTHEAD (1:1 LeafThrough aesthetic unified with Mina Lidya) -->
+    <header class="relative z-20 flex items-center justify-between gap-3 border-b border-hairline bg-alabaster/65 px-4 py-3 backdrop-blur-md md:px-8">
+      <div class="flex items-center gap-4 min-w-0">
+        <a
+          href={backToSphereUrl}
+          class="inline-flex items-center gap-2 font-mono text-[10px] tracking-[0.2em] uppercase hover:text-champagne transition-colors whitespace-nowrap"
+        >
+          <img src="/brand/logo-mark.svg" alt="" class="h-4 w-3.5 object-contain shrink-0" />
+          <span>← {ui.product.backToSphere}</span>
+        </a>
+        <span class="hidden sm:inline font-mono text-[10px] opacity-30">/</span>
+        <span class="hidden sm:inline font-serif text-lg uppercase tracking-[0.06em] truncate">
+          {title} <span class="font-mono text-xs opacity-55 ml-1">{product.code}</span>
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2 md:gap-3">
+        {hasRunway && (
+          <a
+            href={product.videoUrl!}
+            target="_blank"
+            rel="noreferrer"
+            class="ml-runway-btn hidden sm:inline-flex items-center gap-2 px-3 py-1.5 font-mono text-[10px] tracking-[0.18em] uppercase"
+          >
+            <span>▶ {ui.product.watchRunway}</span>
+            <span>↗</span>
+          </a>
+        )}
+
+        <button
+          type="button"
+          id="ml-specs-toggle"
+          aria-expanded="false"
+          class="border border-obsidian bg-alabaster/80 px-3 py-1.5 font-mono text-[10px] tracking-[0.18em] uppercase hover:bg-obsidian hover:text-alabaster transition-colors cursor-pointer"
+        >
+          {ui.product.editorialTitle}
+        </button>
+
+        <div class="flex flex-col items-stretch gap-1">
+          <div class="flex items-center border border-hairline font-mono text-[10px] uppercase">
+            {locales.map((l) => (
+              <a
+                href={l.href}
+                class:list={[
+                  'px-2 py-1',
+                  l.code === locale ? 'bg-obsidian text-alabaster' : 'hover:bg-ivory',
+                ]}
+              >
+                {l.label}
+              </a>
+            ))}
+          </div>
+          <button
+            type="button"
+            data-spotlight-trigger
+            data-spotlight-locale={locale}
+            class="w-full cursor-pointer border border-obsidian bg-alabaster px-1.5 py-0.5 text-center font-mono text-[9px] tracking-[0.16em] uppercase text-obsidian hover:bg-obsidian hover:text-alabaster transition-colors"
+          >
+            ⌕ {locale === 'tr' ? 'ARA' : locale === 'es' ? 'BUSCAR' : 'SEARCH'}
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- LEAFTHROUGH 3D WORKSPACE -->
+    <div class="relative flex-1 min-h-0 flex">
+      <!-- MAIN 3D MAGAZINE STAGE -->
+      <main class="relative flex-1 min-w-0 min-h-0 flex flex-col items-center justify-between px-4 py-4 md:px-10 md:py-6">
+        <div class="relative w-full max-w-[1160px] flex-1 min-h-0 flex items-center justify-center">
+          <div
+            id="ml-leafthrough-mount"
+            class="h-full w-full"
+            style="filter: drop-shadow(0 26px 24px rgba(13, 13, 13, 0.14));"
+          ></div>
+        </div>
+
+        <!-- FLOATING EDITORIAL HUD BAR (LeafThrough controls + Zoom + PDF + WhatsApp) -->
+        <div class="relative z-20 mt-3 flex w-full max-w-[1160px] flex-wrap items-center justify-between gap-3 border border-hairline bg-alabaster/80 px-4 py-2.5 backdrop-blur-md">
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              id="ml-mag-prev"
+              class="flex h-9 w-9 items-center justify-center border border-hairline hover:border-obsidian transition-colors cursor-pointer"
+              aria-label={ui.product.prevPage}
+            >
+              ←
+            </button>
+            <span id="ml-mag-indicator" class="min-w-[68px] text-center font-mono text-[11px] tabular-nums tracking-[0.08em]">
+              01 / 01
+            </span>
+            <button
+              type="button"
+              id="ml-mag-next"
+              class="flex h-9 w-9 items-center justify-center border border-hairline hover:border-obsidian transition-colors cursor-pointer"
+              aria-label={ui.product.nextPage}
+            >
+              →
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              id="ml-zoom-trigger"
+              class="border border-hairline bg-alabaster px-3 py-2 font-mono text-[10px] tracking-[0.18em] uppercase hover:border-obsidian transition-colors cursor-pointer"
+            >
+              🔍 ZOOM
+            </button>
+
+            <button
+              type="button"
+              data-pdf-download
+              class="border border-obsidian bg-alabaster px-3.5 py-2 font-mono text-[10px] tracking-[0.18em] uppercase hover:bg-obsidian hover:text-alabaster transition-colors cursor-pointer"
+            >
+              <span data-pdf-label>↓ {ui.product.downloadPdf}</span>
+            </button>
+
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noreferrer"
+              class="border border-obsidian bg-obsidian px-4 py-2 font-mono text-[10px] tracking-[0.18em] text-alabaster uppercase hover:bg-champagne hover:border-champagne hover:text-obsidian transition-colors"
+            >
+              {ui.product.bookFitting} ↗
+            </a>
+          </div>
+        </div>
+      </main>
+
+      <!-- EXPANDABLE EDITORIAL & COUTURE SPECS SIDE PANEL -->
+      <aside
+        id="ml-specs-panel"
+        data-lenis-prevent
+        class="hidden w-full max-w-md shrink-0 overflow-y-auto border-l border-hairline bg-alabaster/95 p-6 backdrop-blur-md fixed inset-y-0 right-0 z-30 lg:static"
+      >
+        <div class="flex items-center justify-between border-b border-hairline pb-4">
+          <span class="font-mono text-[10px] tracking-[0.22em] text-champagne uppercase">
+            {ui.product.issueLabel} // {product.code}
+          </span>
+          <button
+            type="button"
+            id="ml-specs-close"
+            class="border border-hairline px-2.5 py-1 font-mono text-[10px] uppercase hover:border-obsidian cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <h1 class="mt-4 font-serif text-4xl uppercase tracking-[0.04em] leading-none">
+          {title}
+        </h1>
+
+        <p class="mt-4 font-serif text-lg leading-relaxed text-obsidian/80">
+          {editorialNote}
+        </p>
+
+        {hasRunway && (
+          <a
+            href={product.videoUrl!}
+            target="_blank"
+            rel="noreferrer"
+            class="ml-runway-btn mt-5 flex w-full items-center justify-between px-4 py-3 font-mono text-[10px] tracking-[0.2em] uppercase"
+          >
+            <span>▶ {ui.product.watchRunway}</span>
+            <span>↗</span>
+          </a>
+        )}
+
+        <div class="mt-6 border-t border-hairline">
+          {specsRows.map((row) => (
+            <div class="flex items-baseline justify-between gap-4 border-b border-hairline py-2.5">
+              <span class="font-mono text-[10px] tracking-[0.16em] text-obsidian/55 uppercase">
+                {row.label}
+              </span>
+              <span class="text-xs font-medium text-right uppercase">
+                {row.value}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <div class="mt-6">
+          <p class="font-mono text-[10px] tracking-[0.2em] text-obsidian/55 uppercase mb-3">
+            {ui.product.zoomHint}
+          </p>
+          <div class="grid grid-cols-3 gap-2">
+            {gallery.map((imgUrl, idx) => (
+              <button
+                type="button"
+                data-zoom-src={imgUrl}
+                class="border border-hairline couture-frame-34 overflow-hidden hover:border-obsidian cursor-zoom-in"
+              >
+                <img
+                  src={imgUrl}
+                  alt={`${title} ${idx + 1}`}
+                  loading="lazy"
+                  class="h-full w-full object-cover object-top"
+                />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <p class="mt-6 font-mono text-[10px] tracking-[0.16em] text-obsidian/50 uppercase">
+          {waInfo.showroom} · {waInfo.display}
+        </p>
+      </aside>
+    </div>
+
+    <!-- HIGH-RES 1800PX FABRIC ZOOM LIGHTBOX -->
+    <div
+      id="ml-zoom-modal"
+      data-lenis-prevent
+      class="fixed inset-0 z-50 hidden items-center justify-center bg-obsidian/95 p-4 md:p-10"
+      role="dialog"
+      aria-modal="true"
+    >
+      <button
+        type="button"
+        id="ml-zoom-close"
+        aria-label="Close"
+        class="absolute top-4 right-4 border border-alabaster/40 bg-obsidian px-4 py-2 font-mono text-xs text-alabaster uppercase hover:border-champagne hover:text-champagne cursor-pointer"
+      >
+        ✕
+      </button>
+      <img
+        id="ml-zoom-img"
+        src={product.coverImage}
+        alt={title}
+        class="max-h-[90dvh] max-w-full object-contain border border-alabaster/20"
+      />
+    </div>
+
+    <script
+      is:inline
+      define:vars={{
+        bookData,
+        pdfInput: {
+          slug: product.slug,
+          locale,
+          whatsappUrl,
+          whatsappDisplay: waInfo.display,
+          ctaLabel: ui.product.bookFitting,
+        },
+        pdfLabels: {
+          idle: `↓ ${ui.product.downloadPdf}`,
+          busy: ui.product.generatingPdf,
+        },
+      }}
+    >
+      window.__ML_MAGAZINE_PAYLOAD = { bookData, pdfInput, pdfLabels };
+    </script>
+
+    <script>
+      import { EditorialMagazineController, type MagazineBookData } from '../lib/webgl/editorialMagazine';
+      import type { SupportedLocale } from '../types/couture';
+
+      const payload = (window as unknown as {
+        __ML_MAGAZINE_PAYLOAD: {
+          bookData: MagazineBookData;
+          pdfInput: {
+            slug: string;
+            locale: SupportedLocale;
+            whatsappUrl: string;
+            whatsappDisplay: string;
+            ctaLabel: string;
+          };
+          pdfLabels: { idle: string; busy: string };
+        };
+      }).__ML_MAGAZINE_PAYLOAD;
+
+      const mountEl = document.getElementById('ml-leafthrough-mount')!;
+      const prevBtn = document.getElementById('ml-mag-prev') as HTMLButtonElement;
+      const nextBtn = document.getElementById('ml-mag-next') as HTMLButtonElement;
+      const indicatorEl = document.getElementById('ml-mag-indicator')!;
+      const specsPanel = document.getElementById('ml-specs-panel')!;
+      const specsToggle = document.getElementById('ml-specs-toggle')!;
+      const specsClose = document.getElementById('ml-specs-close')!;
+
+      const zoomModal = document.getElementById('ml-zoom-modal')!;
+      const zoomImg = document.getElementById('ml-zoom-img') as HTMLImageElement;
+      const zoomClose = document.getElementById('ml-zoom-close')!;
+      const zoomTrigger = document.getElementById('ml-zoom-trigger')!;
+
+      let activeZoomUrl = payload.bookData.coverImage;
+
+      const openZoom = (url: string) => {
+        if (!url) return;
+        zoomImg.src = url;
+        zoomModal.classList.remove('hidden');
+        zoomModal.classList.add('flex');
+      };
+
+      const closeZoom = () => {
+        zoomModal.classList.add('hidden');
+        zoomModal.classList.remove('flex');
+      };
+
+      zoomClose.addEventListener('click', closeZoom);
+      zoomModal.addEventListener('click', (e) => {
+        if (e.target === zoomModal) closeZoom();
+      });
+      zoomTrigger.addEventListener('click', () => openZoom(activeZoomUrl));
+      document.querySelectorAll<HTMLButtonElement>('[data-zoom-src]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const src = btn.dataset.zoomSrc;
+          if (src) openZoom(src);
+        });
+      });
+
+      specsToggle.addEventListener('click', () => {
+        const open = specsPanel.classList.contains('hidden');
+        specsPanel.classList.toggle('hidden', !open);
+        specsToggle.setAttribute('aria-expanded', String(open));
+      });
+      specsClose.addEventListener('click', () => {
+        specsPanel.classList.add('hidden');
+        specsToggle.setAttribute('aria-expanded', 'false');
+      });
+
+      const controller = new EditorialMagazineController({
+        container: mountEl,
+        book: payload.bookData,
+        onStateChange: (state) => {
+          const shown = state.visiblePages.map((n) => String(n + 1).padStart(2, '0')).join('–');
+          indicatorEl.textContent = `${shown || '01'} / ${String(state.pageCount).padStart(2, '0')}`;
+          if (state.activeImageUrl) {
+            activeZoomUrl = state.activeImageUrl;
+          }
+        },
+      });
+
+      prevBtn.addEventListener('click', () => controller.prev());
+      nextBtn.addEventListener('click', () => controller.next());
+
+      document.querySelectorAll<HTMLButtonElement>('[data-pdf-download]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const labelEl = btn.querySelector<HTMLElement>('[data-pdf-label]');
+          if (labelEl) labelEl.textContent = payload.pdfLabels.busy;
+          btn.disabled = true;
+          try {
+            const { generateLookbookPdf } = await import('../lib/pdf/generateLookbookPdf');
+            await generateLookbookPdf({
+              book: payload.bookData,
+              ...payload.pdfInput,
+            });
+          } finally {
+            btn.disabled = false;
+            if (labelEl) labelEl.textContent = payload.pdfLabels.idle;
+          }
+        });
+      });
+
+      const start = () => void controller.mount();
+      if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(start, { timeout: 300 });
+      } else {
+        requestAnimationFrame(start);
+      }
+
+      window.addEventListener('beforeunload', () => controller.dispose(), { once: true });
+    </script>
+    <CookieConsent locale={locale} />
+    <script>
+      import '../lib/spotlight-search';
+    </script>
+  </body>
+</html>

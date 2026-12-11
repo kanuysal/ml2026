@@ -1,0 +1,140 @@
+---
+import { getUi } from '../i18n/ui';
+import type { SupportedLocale } from '../types/couture';
+
+interface Props {
+  locale: SupportedLocale;
+}
+
+const { locale } = Astro.props;
+const ui = getUi(locale);
+const c = ui.cookies;
+---
+
+<aside
+  id="ml-cookie-consent"
+  data-lenis-prevent
+  role="dialog"
+  aria-label={c.title}
+  aria-hidden="true"
+  class="fixed bottom-[16px] left-[16px] md:bottom-[24px] md:left-[24px] z-[45] hidden w-[calc(100%-32px)] max-w-[420px] border border-[#0D0D0D] bg-[#FAF8F5]/95 p-[20px] text-[#0D0D0D] backdrop-blur-md opacity-0 translate-y-[14px] transition-all duration-[650ms] ease-[cubic-bezier(0.16,1,0.3,1)]"
+>
+  <div class="flex items-center justify-between gap-[12px] border-b border-[rgba(13,13,13,0.12)] pb-[10px]">
+    <span class="font-mono text-[10px] tracking-[0.2em] text-[#C5A880] uppercase">
+      {c.eyebrow}
+    </span>
+    <span class="font-mono text-[10px] tracking-[0.16em] uppercase text-[#0D0D0D]/55">
+      {locale === 'tr' ? 'MİNA LİDYA' : 'MINA LIDYA'}
+    </span>
+  </div>
+
+  <h3 class="mt-[12px] font-[Cinzel,'Cormorant_Garamond',Georgia,serif] text-[15px] tracking-[0.08em] uppercase">
+    {c.title}
+  </h3>
+
+  <p class="mt-[8px] font-sans text-[12px] leading-[1.5] text-[#0D0D0D]/75">
+    {c.body}
+  </p>
+
+  <!-- Expandable Manage Drawer -->
+  <div id="ml-cookie-manage-panel" class="hidden mt-[14px] space-y-[10px] border-t border-[rgba(13,13,13,0.12)] pt-[12px]">
+    <div class="flex items-start justify-between gap-[10px] border border-[rgba(13,13,13,0.12)] bg-[#F3EFEA] p-[10px]">
+      <div>
+        <p class="font-mono text-[10px] tracking-[0.14em] uppercase">{c.essentialLabel}</p>
+        <p class="mt-[2px] text-[11px] text-[#0D0D0D]/65">{c.essentialDesc}</p>
+      </div>
+      <input type="checkbox" checked disabled class="mt-[2px] h-[14px] w-[14px] accent-[#0D0D0D]" />
+    </div>
+
+    <label class="flex items-start justify-between gap-[10px] border border-[rgba(13,13,13,0.2)] bg-white p-[10px] cursor-pointer">
+      <div>
+        <p class="font-mono text-[10px] tracking-[0.14em] uppercase">{c.experienceLabel}</p>
+        <p class="mt-[2px] text-[11px] text-[#0D0D0D]/65">{c.experienceDesc}</p>
+      </div>
+      <input
+        id="ml-cookie-analytics"
+        type="checkbox"
+        checked
+        class="mt-[2px] h-[14px] w-[14px] accent-[#0D0D0D] cursor-pointer"
+      />
+    </label>
+
+    <button
+      id="ml-cookie-save"
+      type="button"
+      class="w-full cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] py-[10px] font-mono text-[10px] tracking-[0.18em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D] hover:border-[#C5A880] transition-colors"
+    >
+      {c.savePreferences}
+    </button>
+  </div>
+
+  <div class="mt-[14px] flex flex-wrap items-center gap-[8px]">
+    <button
+      id="ml-cookie-accept"
+      type="button"
+      class="flex-1 cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] px-[12px] py-[10px] font-mono text-[10px] tracking-[0.16em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D] hover:border-[#C5A880] transition-colors whitespace-nowrap"
+    >
+      {c.acceptAll}
+    </button>
+    <button
+      id="ml-cookie-essential"
+      type="button"
+      class="cursor-pointer border border-[#0D0D0D] bg-transparent px-[12px] py-[10px] font-mono text-[10px] tracking-[0.14em] text-[#0D0D0D] uppercase hover:bg-[#F3EFEA] transition-colors whitespace-nowrap"
+    >
+      {c.essentialOnly}
+    </button>
+    <button
+      id="ml-cookie-manage"
+      type="button"
+      class="cursor-pointer border border-[rgba(13,13,13,0.25)] bg-transparent px-[10px] py-[10px] font-mono text-[10px] tracking-[0.14em] text-[#0D0D0D]/75 uppercase hover:border-[#0D0D0D] hover:text-[#0D0D0D] transition-colors whitespace-nowrap"
+    >
+      {c.manage}
+    </button>
+  </div>
+</aside>
+
+<script>
+  const CONSENT_KEY = 'ml_cookie_consent_v1';
+  const banner = document.getElementById('ml-cookie-consent');
+
+  if (banner && !localStorage.getItem(CONSENT_KEY)) {
+    const manageBtn = document.getElementById('ml-cookie-manage');
+    const managePanel = document.getElementById('ml-cookie-manage-panel');
+    const acceptBtn = document.getElementById('ml-cookie-accept');
+    const essentialBtn = document.getElementById('ml-cookie-essential');
+    const saveBtn = document.getElementById('ml-cookie-save');
+    const analyticsBox = document.getElementById('ml-cookie-analytics') as HTMLInputElement | null;
+
+    const persistAndHide = (analytics: boolean) => {
+      try {
+        localStorage.setItem(
+          CONSENT_KEY,
+          JSON.stringify({ v: 1, essential: true, analytics, ts: Date.now() })
+        );
+      } catch {}
+      window.dispatchEvent(new CustomEvent('ml:cookie-consent', { detail: { essential: true, analytics } }));
+      banner.classList.add('opacity-0', 'translate-y-[14px]');
+      banner.setAttribute('aria-hidden', 'true');
+      window.setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 450);
+    };
+
+    manageBtn?.addEventListener('click', () => {
+      managePanel?.classList.toggle('hidden');
+    });
+    acceptBtn?.addEventListener('click', () => persistAndHide(true));
+    essentialBtn?.addEventListener('click', () => persistAndHide(false));
+    saveBtn?.addEventListener('click', () => persistAndHide(Boolean(analyticsBox?.checked)));
+
+    window.setTimeout(() => {
+      if (!localStorage.getItem(CONSENT_KEY)) {
+        banner.classList.remove('hidden');
+        banner.setAttribute('aria-hidden', 'false');
+        requestAnimationFrame(() => {
+          banner.classList.remove('opacity-0', 'translate-y-[14px]');
+        });
+      }
+    }, 650);
+  }
+</script>

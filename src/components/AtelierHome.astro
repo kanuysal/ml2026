@@ -1,0 +1,275 @@
+---
+import '../styles/global.css';
+import './codrops-paper/paper.css';
+import HomepagePopup from './HomepagePopup.astro';
+import CookieConsent from './CookieConsent.astro';
+import CodropsPaperHome, { type CodropsHomeProps } from './codrops-paper/CodropsPaperHome.vue';
+import {
+  LOCALE_META,
+  SUPPORTED_LOCALES,
+  getGalleryPath,
+  getLocalizedPath,
+  getProductPath,
+  getSwitchLocalePath,
+  getUi,
+} from '../i18n/ui';
+import { getCategoriesForLine, getSmartShowcaseProducts, getVisibleProducts, isValidRunwayUrl, siteConfig } from '../lib/couture';
+import { buildGeneralWhatsappUrl } from '../lib/whatsapp';
+import rawCollection from '../data/collection.json';
+import type { CoutureProduct, SupportedLocale } from '../types/couture';
+
+interface Props {
+  locale: SupportedLocale;
+}
+
+const { locale } = Astro.props;
+const ui = getUi(locale);
+const meta = LOCALE_META[locale];
+
+const allProducts = rawCollection as CoutureProduct[];
+const classicVisible = getVisibleProducts(allProducts, locale, 'classic');
+const modestVisible = getVisibleProducts(allProducts, locale, 'modest');
+
+const classicCategories = getCategoriesForLine(allProducts, locale, 'classic');
+const modestCategories = getCategoriesForLine(allProducts, locale, 'modest');
+
+const mapShowcase = (list: CoutureProduct[]) =>
+  list.slice(0, 4).map((p) => ({
+    slug: p.slug,
+    code: p.code,
+    title: p.title[locale] || p.title.tr,
+    coverImage: p.coverImage,
+    href: getProductPath(locale, p.slug),
+    hasRunway: isValidRunwayUrl(p.videoUrl),
+  }));
+
+const classicFeatured = mapShowcase(getSmartShowcaseProducts(allProducts, 'classic'));
+const modestFeatured = mapShowcase(getSmartShowcaseProducts(allProducts, 'modest'));
+
+const mapCats = (cats: ReturnType<typeof getCategoriesForLine>, line: 'classic' | 'modest') =>
+  cats.map(({ definition, count, previewImage }) => ({
+    slug: definition.slug,
+    label: line === 'modest' ? definition.modestLabel?.[locale] || definition.label[locale] : definition.label[locale],
+    count,
+    previewImage,
+    href: getGalleryPath(locale, definition.slug, line),
+  }));
+
+const canonicalPath = Astro.url.pathname.replace(/\/$/, '') || '/';
+const locales = SUPPORTED_LOCALES.map((loc) => ({
+  code: loc,
+  label: LOCALE_META[loc].label,
+  href: getSwitchLocalePath(canonicalPath, loc),
+}));
+
+const whatsappUrl = buildGeneralWhatsappUrl(locale);
+
+const quotesByLocale: Record<SupportedLocale, Array<{ quote: string; badge: string; image: string }>> = {
+  tr: [
+    {
+      quote: 'O kadar çok yer gezdikten sonra Mina Lidya girdiğimiz son mağazaydı. Aradığım her şeyi burada buldum; Aslı ve Kevser Hanım çok içtendiler.',
+      badge: 'DOĞRULANMIŞ GOOGLE YORUMU',
+      image: classicVisible[0]?.coverImage ?? '/uploads/couture/leona-01.webp',
+    },
+    {
+      quote: 'Gelinlikleriniz bir elbise kadar rahat, çok şık ve kaliteli. En özel günümü bir peri masalı gibi geçirdim.',
+      badge: 'DOĞRULANMIŞ GOOGLE YORUMU',
+      image: modestVisible[0]?.coverImage ?? '/uploads/couture/sevillana-01.webp',
+    },
+    {
+      quote: 'Denediğim ilk kıyafetler üzerime tam oturdu. Kevser Hanım beni sadece bir bakışta anladı.',
+      badge: 'DOĞRULANMIŞ GOOGLE YORUMU',
+      image: classicVisible[1]?.coverImage ?? '/uploads/couture/leona-01.webp',
+    },
+    {
+      quote: 'İçeri adım attığım andan itibaren enerjilerini hissettim. Kumaşından kalıbına kadar her şey tam hayalimdeki gibiydi.',
+      badge: 'DOĞRULANMIŞ GOOGLE YORUMU',
+      image: modestVisible[1]?.coverImage ?? '/uploads/couture/sevillana-01.webp',
+    },
+  ],
+  en: [
+    {
+      quote: 'After visiting so many boutiques, Mina Lidya was the last studio we stepped into. Everything I dreamed of was waiting right there.',
+      badge: 'VERIFIED GOOGLE REVIEW',
+      image: classicVisible[0]?.coverImage ?? '/uploads/couture/leona-01.webp',
+    },
+    {
+      quote: 'Your gowns feel as effortless as a silk dress yet hold architectural couture structure. Thank you for an unforgettable wedding day.',
+      badge: 'VERIFIED GOOGLE REVIEW',
+      image: modestVisible[0]?.coverImage ?? '/uploads/couture/sevillana-01.webp',
+    },
+    {
+      quote: 'The very first silhouettes I tried fit as though sculpted on me. Every stitch and lace appliqué felt deeply personal.',
+      badge: 'VERIFIED GOOGLE REVIEW',
+      image: classicVisible[1]?.coverImage ?? '/uploads/couture/leona-01.webp',
+    },
+    {
+      quote: 'From virtual fitting measurements to delivery, the craftsmanship and care exceeded every expectation.',
+      badge: 'VERIFIED GOOGLE REVIEW',
+      image: modestVisible[1]?.coverImage ?? '/uploads/couture/sevillana-01.webp',
+    },
+  ],
+  es: [
+    {
+      quote: 'Después de recorrer tantas boutiques, Mina Lidya fue el último atelier al que entramos. Encontré exactamente el vestido de mis sueños.',
+      badge: 'RESEÑA VERIFICADA DE GOOGLE',
+      image: classicVisible[0]?.coverImage ?? '/uploads/couture/leona-01.webp',
+    },
+    {
+      quote: 'Vestidos tan cómodos como la seda y con una arquitectura de alta costura impecable. Un día verdaderamente inolvidable.',
+      badge: 'RESEÑA VERIFICADA DE GOOGLE',
+      image: modestVisible[0]?.coverImage ?? '/uploads/couture/sevillana-01.webp',
+    },
+    {
+      quote: 'Desde el primer momento entendieron mi silueta y estilo. Cada encaje y detalle fue cuidado al milímetro.',
+      badge: 'RESEÑA VERIFICADA DE GOOGLE',
+      image: classicVisible[1]?.coverImage ?? '/uploads/couture/leona-01.webp',
+    },
+    {
+      quote: 'La confección a medida desde Valencia y Bursa superó todas mis expectativas.',
+      badge: 'RESEÑA VERIFICADA DE GOOGLE',
+      image: modestVisible[1]?.coverImage ?? '/uploads/couture/sevillana-01.webp',
+    },
+  ],
+};
+
+const showrooms = locale === 'tr' ? siteConfig.showrooms : [...siteConfig.showrooms].reverse();
+
+const footerGroups: CodropsHomeProps['footerGroups'] = [
+  {
+    title: ui.footer.collections,
+    links: classicCategories.slice(0, 5).map((c) => ({
+      label: c.definition.label[locale],
+      href: getGalleryPath(locale, c.definition.slug),
+    })),
+  },
+  {
+    title: ui.footer.showrooms,
+    links: showrooms.map((s) => ({
+      label: `${s.city} (${s.displayPhone})`,
+      href: `https://wa.me/${s.whatsappPhone}`,
+      external: true,
+    })),
+  },
+  {
+    title: 'SOCIAL',
+    links: [
+      { label: 'Instagram', href: siteConfig.socials.instagram, external: true },
+      { label: 'Facebook', href: siteConfig.socials.facebook, external: true },
+      { label: showrooms[0]?.email ?? 'store@minalidya.com', href: `mailto:${showrooms[0]?.email ?? 'store@minalidya.com'}`, external: true },
+    ],
+  },
+];
+
+const paperProps: CodropsHomeProps = {
+  locale,
+  homePath: getLocalizedPath(locale, '/'),
+  galleryBase: getGalleryPath(locale),
+  whatsappUrl,
+  reviewsUrl: siteConfig.socials.googleReviews ?? 'https://g.page/r/CZAEx6Z8bihPEAE',
+  writeReviewUrl: siteConfig.socials.googleReviewWrite ?? 'https://g.page/r/CZAEx6Z8bihPEAE/review',
+  locales,
+  classicCount: classicVisible.length,
+  modestCount: modestVisible.length,
+  classicFeatured,
+  modestFeatured,
+  classicCategories: mapCats(classicCategories, 'classic'),
+  modestCategories: mapCats(modestCategories, 'modest'),
+  quotes: quotesByLocale[locale],
+  footerGroups,
+  copy: {
+    nav: {
+      featured: locale === 'tr' ? 'Vitrin' : locale === 'es' ? 'Destacados' : 'Featured',
+      categories: locale === 'tr' ? 'Kategoriler' : locale === 'es' ? 'Categorías' : 'Categories',
+      sphere: ui.nav.collection,
+      classic: ui.nav.classic,
+      modest: ui.nav.modest,
+      appointment: ui.nav.appointment,
+      search: locale === 'tr' ? 'ARA' : locale === 'es' ? 'BUSCAR' : 'SEARCH',
+    },
+    heroSubline: ui.hero.eyebrow,
+    featuredMarquee: locale === 'tr' ? 'Öne Çıkan Silüetler' : locale === 'es' ? 'Siluetas Destacadas' : 'Featured Couture',
+    runwayLabel: ui.collection.runwayBadge,
+    categoriesEyebrow: `02 // ${ui.hero.categoriesEyebrow}`,
+    categoriesHeadline: locale === 'tr' ? 'Valencia’dan Bursa’ya\nCouture Mirası.' : locale === 'es' ? 'De Valencia a Bursa\nLegado Couture.' : 'Couture Heritage\nfrom Valencia to Bursa.',
+    categoriesDescription: ui.hero.heritageBody,
+    scriptSlogan: ui.hero.scriptSlogan,
+    categoriesCta: ui.hero.ctaPrimary,
+    testimonialsEyebrow: locale === 'tr' ? 'DOĞRULANMIŞ GOOGLE YORUMLARI' : locale === 'es' ? 'RESEÑAS DE GOOGLE' : 'VERIFIED GOOGLE REVIEWS',
+    testimonialsMarquee: locale === 'tr' ? 'Gelinlerimizin Hikayeleri' : locale === 'es' ? 'Historias de Novias' : 'Bridal Confessions',
+    readAllReviewsLabel: locale === 'tr' ? 'Tüm Yorumları Gör' : locale === 'es' ? 'Ver Todas las Reseñas' : 'Read All Reviews',
+    writeReviewLabel: locale === 'tr' ? 'Deneyiminizi Paylaşın' : locale === 'es' ? 'Escribir una Reseña' : 'Write a Review',
+    heritageLine: siteConfig.brand.tagline[locale],
+    rightsLine: ui.footer.rights,
+  },
+};
+
+const resolvedTitle = siteConfig.seo.defaultTitle[locale] || siteConfig.brand.name;
+const resolvedDescription = siteConfig.seo.defaultDescription[locale] || '';
+const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
+---
+
+<!doctype html>
+<html lang={locale} class="ml-paper-html">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{resolvedTitle}</title>
+    <meta name="description" content={resolvedDescription} />
+    <link rel="canonical" href={canonicalUrl} />
+
+    {SUPPORTED_LOCALES.map((loc) => (
+      <link
+        rel="alternate"
+        hreflang={LOCALE_META[loc].hreflang}
+        href={`${siteConfig.brand.domain}${getSwitchLocalePath(canonicalPath, loc)}`}
+      />
+    ))}
+    <link rel="alternate" hreflang="x-default" href={siteConfig.brand.domain} />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={siteConfig.seo.siteName} />
+    <meta property="og:locale" content={meta.ogLocale} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:title" content={resolvedTitle} />
+    <meta property="og:description" content={resolvedDescription} />
+    <meta property="og:image" content={`${siteConfig.brand.domain}${siteConfig.seo.ogImage}`} />
+
+    <link rel="icon" type="image/png" href="/brand/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="/brand/logo-mark.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Cormorant:ital,wght@0,400;1,400;1,500&subset=latin,latin-ext&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/HostGrotesk-Regular.woff2" crossorigin="anonymous" />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/HostGrotesk-Medium.woff2" crossorigin="anonymous" />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/SometypeMono-Regular.woff2" crossorigin="anonymous" />
+
+    <!-- domgl pre-paint GPU & pointer gate (prevents flash before Vue hydrates) -->
+    <script is:inline>
+      document.documentElement.classList.add(matchMedia('(hover: hover) and (pointer: fine)').matches ? 'mouse' : 'touch');
+      if ('gpu' in navigator) document.documentElement.classList.add('has-gpu');
+    </script>
+    <style is:inline>
+      :where([data-gl-media]) { position: absolute; inset: 0; border-radius: inherit; }
+      html.has-gpu [data-gl-fallback] { display: none !important; }
+      html.has-gpu [data-gl-dom] [data-gl-fallback] { display: block !important; }
+      html.has-gpu [data-gl-solid] { visibility: hidden; }
+      html.has-gpu [data-gl-solid] > *:not([data-gl-solid]) { visibility: visible; }
+      @layer base { :where(html.has-gpu) :where([data-gl-solid]:not([data-gl-ground])) { position: relative; } }
+      [data-gl-hit] { display: none; }
+      html.has-gpu [data-gl-hit] { display: block; position: absolute; inset: 0; }
+      html.has-gpu :where([data-gl-solid]) :where(a,button,input,textarea,select,label) { position: relative; }
+    </style>
+  </head>
+  <body>
+    <CodropsPaperHome client:only="vue" {...paperProps} />
+    <HomepagePopup locale={locale} />
+    <CookieConsent locale={locale} />
+    <script>
+      import '../lib/spotlight-search';
+    </script>
+  </body>
+</html>

@@ -1,0 +1,22 @@
+---
+import AtelierMagazine from '../../../components/AtelierMagazine.astro';
+import { getVisibleProducts } from '../../../lib/couture';
+import rawCollection from '../../../data/collection.json';
+import type { CoutureProduct } from '../../../types/couture';
+
+export function getStaticPaths() {
+  const visible = getVisibleProducts(rawCollection as CoutureProduct[], 'en');
+  return visible.map((product) => ({
+    params: { slug: product.slug },
+    props: { product },
+  }));
+}
+
+interface Props {
+  product: CoutureProduct;
+}
+
+const { product } = Astro.props;
+---
+
+<AtelierMagazine product={product} locale="en" />

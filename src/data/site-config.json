@@ -1,0 +1,271 @@
+{
+  "brand": {
+    "name": "Mina Lidya Haute Couture",
+    "legalName": "Mina Lidya Elite Couture",
+    "domain": "https://minalidya.com",
+    "ecosystemDomains": [
+      "https://minalidya.com",
+      "https://minalidya.es",
+      "https://minalidya.wedding"
+    ],
+    "tagline": {
+      "tr": "Zamansız Mirasın Keşfi — Valencia'dan Bursa'ya Haute Couture",
+      "en": "Discovery of Timeless Heritage — Haute Couture from Valencia to Bursa",
+      "es": "Descubrimiento del Patrimonio Atemporal — Alta Costura de Valencia a Bursa"
+    },
+    "heritage": {
+      "tr": "Mina Lidya, Valencia'nın avangart tasarım kodlarını Bursa'nın kadim el işçiliği mirasıyla birleştirerek kişiye özel gelinlik ve couture deneyimi sunar.",
+      "en": "Mina Lidya unites Valencia's avant-garde design codes with Bursa's ancestral handcraft heritage to deliver bespoke bridal haute couture worldwide.",
+      "es": "Mina Lidya une los códigos de diseño vanguardistas de Valencia con el legado artesanal de Bursa para ofrecer alta costura nupcial a medida."
+    }
+  },
+  "defaultWhatsappPhone": "905421131641",
+  "showrooms": [
+    {
+      "id": "inegol",
+      "city": "İnegöl / Bursa",
+      "country": "Türkiye",
+      "label": {
+        "tr": "İnegöl Flagship Showroom",
+        "en": "İnegöl Flagship Showroom",
+        "es": "Showroom İnegöl / Bursa"
+      },
+      "address": "Kasım Efendi Cd. No.25, İnegöl, Bursa",
+      "whatsappPhone": "905421131641",
+      "displayPhone": "+90 542 113 1641",
+      "email": "store@minalidya.com",
+      "isPrimary": true
+    },
+    {
+      "id": "valencia",
+      "city": "Alcoy / Valencia",
+      "country": "Spain",
+      "label": {
+        "tr": "İspanya / Avrupa Stüdyosu",
+        "en": "Spain / European Atelier",
+        "es": "Atelier Valencia / España"
+      },
+      "address": "Alcoy, C. Valenciana, Spain",
+      "whatsappPhone": "34632623300",
+      "displayPhone": "+34 632 623 300",
+      "email": "dilara@minalidya.wedding",
+      "isPrimary": false
+    }
+  ],
+  "socials": {
+    "instagram": "https://instagram.com/minalidyagelinlik",
+    "instagramHandle": "@minalidyagelinlik",
+    "facebook": "https://facebook.com/minalidyagelinleri",
+    "googleReviews": "https://g.page/r/CZAEx6Z8bihPEAE",
+    "googleReviewWrite": "https://g.page/r/CZAEx6Z8bihPEAE/review"
+  },
+  "seo": {
+    "siteName": "Mina Lidya Haute Couture",
+    "defaultTitle": {
+      "tr": "Mina Lidya Haute Couture | Özel Tasarım Gelinlik & Tesettür Couture",
+      "en": "Mina Lidya Haute Couture | Bespoke Bridal & Modest Couture",
+      "es": "Mina Lidya Haute Couture | Vestidos de Novia y Alta Costura"
+    },
+    "defaultDescription": {
+      "tr": "2026 Gelinlik Modelleri, Modern Tesettür Couture, Sanal Prova ve Özel Tasarım koleksiyonlarıyla Mina Lidya Haute Couture.",
+      "en": "Discover 2026 bespoke bridal gowns, modern modest couture, virtual fitting and editorial collections by Mina Lidya Haute Couture.",
+      "es": "Descubre los vestidos de novia 2026, alta costura modesta y prueba virtual de Mina Lidya Haute Couture."
+    },
+    "ogImage": "/uploads/couture/og-cover.webp"
+  },
+  "categories": [
+    {
+      "slug": "gelinlik",
+      "line": "both",
+      "order": 1,
+      "label": {
+        "tr": "Gelinlik",
+        "en": "Bridal Gowns",
+        "es": "Vestidos de Novia"
+      },
+      "modestLabel": {
+        "tr": "Tesettür Gelinlik",
+        "en": "Modest Bridal",
+        "es": "Novia Modesta"
+      }
+    },
+    {
+      "slug": "nisan-elbisesi",
+      "line": "both",
+      "order": 2,
+      "label": {
+        "tr": "Nişanlık",
+        "en": "Engagement",
+        "es": "Compromiso"
+      },
+      "modestLabel": {
+        "tr": "Tesettür Nişanlık",
+        "en": "Modest Engagement",
+        "es": "Compromiso Modesto"
+      }
+    },
+    {
+      "slug": "soz-elbisesi",
+      "line": "both",
+      "order": 3,
+      "label": {
+        "tr": "Söz Elbisesi",
+        "en": "Promise Gowns",
+        "es": "Vestidos de Pedida"
+      },
+      "modestLabel": {
+        "tr": "Tesettür Söz Elbisesi",
+        "en": "Modest Promise",
+        "es": "Pedida Modesta"
+      }
+    },
+    {
+      "slug": "kina-elbisesi",
+      "line": "both",
+      "order": 4,
+      "label": {
+        "tr": "Kınalık",
+        "en": "Henna Couture",
+        "es": "Vestidos de Henna"
+      },
+      "modestLabel": {
+        "tr": "Tesettür Kınalık",
+        "en": "Modest Henna",
+        "es": "Henna Modesta"
+      }
+    },
+    {
+      "slug": "kaftan",
+      "line": "both",
+      "order": 5,
+      "label": {
+        "tr": "Kaftan & Şalvar",
+        "en": "Kaftan & Ceremonial",
+        "es": "Caftán & Ceremonia"
+      },
+      "modestLabel": {
+        "tr": "Tesettür Kaftan",
+        "en": "Modest Kaftan",
+        "es": "Caftán Modesto"
+      }
+    },
+    {
+      "slug": "after-party",
+      "line": "both",
+      "order": 6,
+      "label": {
+        "tr": "After Party",
+        "en": "After Party",
+        "es": "After Party"
+      },
+      "modestLabel": {
+        "tr": "Tesettür After Party",
+        "en": "Modest After Party",
+        "es": "After Party Modesto"
+      }
+    },
+    {
+      "slug": "abiye",
+      "line": "both",
+      "order": 7,
+      "label": {
+        "tr": "Abiye",
+        "en": "Evening Couture",
+        "es": "Alta Costura Noche"
+      },
+      "modestLabel": {
+        "tr": "Tesettür Abiye",
+        "en": "Modest Evening",
+        "es": "Noche Modesta"
+      }
+    },
+    {
+      "slug": "nikah",
+      "line": "both",
+      "order": 8,
+      "label": {
+        "tr": "Nikah Elbisesi",
+        "en": "Civil Ceremony",
+        "es": "Ceremonia Civil"
+      },
+      "modestLabel": {
+        "tr": "Tesettür Nikah",
+        "en": "Modest Civil",
+        "es": "Civil Modesta"
+      }
+    },
+    {
+      "slug": "buyukbeden",
+      "line": "both",
+      "order": 9,
+      "label": {
+        "tr": "Büyük Beden",
+        "en": "Curvy Couture",
+        "es": "Tallas Curvy"
+      },
+      "modestLabel": {
+        "tr": "Tesettür Büyük Beden",
+        "en": "Modest Curvy",
+        "es": "Curvy Modesta"
+      }
+    },
+    {
+      "slug": "outlet",
+      "line": "both",
+      "order": 10,
+      "label": {
+        "tr": "Arşiv & Outlet",
+        "en": "Atelier Archive",
+        "es": "Archivo Atelier"
+      },
+      "modestLabel": {
+        "tr": "Tesettür Arşiv",
+        "en": "Modest Archive",
+        "es": "Archivo Modesto"
+      }
+    }
+  ],
+  "popup": {
+    "enabled": false,
+    "title": {
+      "tr": "2026 ATÖLYE RANDEVULARI",
+      "en": "2026 ATELIER APPOINTMENTS",
+      "es": "CITAS ATELIER 2026"
+    },
+    "body": {
+      "tr": "İnegöl ve Valencia stüdyolarımızda kişiye özel Haute Couture provanızı ayırtın.",
+      "en": "Reserve your private Haute Couture fitting in İnegöl or Valencia.",
+      "es": "Reserva tu prueba privada de Alta Costura en İnegöl o Valencia."
+    },
+    "ctaText": {
+      "tr": "RANDEVU AL",
+      "en": "BOOK FITTING",
+      "es": "RESERVAR CITA"
+    },
+    "ctaUrl": "https://wa.me/905421131641",
+    "imageUrl": "",
+    "delaySeconds": 4,
+    "autoCloseSeconds": 0,
+    "align": "right",
+    "theme": "frosted",
+    "fontFamily": "cinzel",
+    "fontSize": "md"
+  },
+  "attributePool": {
+    "colors": [
+      { "name": "Fildişi / Ivory", "hex": "#F7F3E9" },
+      { "name": "Kırık Beyaz / Off-White", "hex": "#FAF8F5" },
+      { "name": "Şampanya", "hex": "#C5A880" },
+      { "name": "Ekru", "hex": "#EFE7D6" },
+      { "name": "Pudra", "hex": "#E8C7C8" },
+      { "name": "Gold", "hex": "#D4AF37" },
+      { "name": "Gümüş", "hex": "#C0C4C8" },
+      { "name": "Bordo", "hex": "#6E1423" },
+      { "name": "Zümrüt", "hex": "#1B5E43" },
+      { "name": "Siyah", "hex": "#0D0D0D" }
+    ],
+    "sizes": ["34", "36", "38", "40", "42", "44", "46", "48", "50", "S", "M", "L", "XL"],
+    "trains": ["Şapel Kuyruk", "Katedral Kuyruk", "Demonte Kuyruk", "Yere Sıfır"],
+    "seasons": ["2026", "2027"]
+  }
+}

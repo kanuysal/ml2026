@@ -1,0 +1,157 @@
+@import "tailwindcss";
+
+@custom-variant gpu (html.has-gpu &);
+@custom-variant touch (html.touch &);
+@custom-variant has-hover (@media (hover: hover) and (pointer: fine));
+
+@theme {
+  --color-alabaster: #FAF8F5;
+  --color-ivory: #F3EFEA;
+  --color-obsidian: #0D0D0D;
+  --color-champagne: #C5A880;
+  --color-hairline: rgba(13, 13, 13, 0.12);
+
+  --color-ground: var(--color-alabaster);
+  --color-surface: var(--color-ivory);
+  --color-ink: var(--color-obsidian);
+  --color-accent: var(--color-champagne);
+  --color-border: var(--color-hairline);
+
+  --font-serif: "Cormorant Garamond", "Playfair Display", Georgia, serif;
+  --font-cinzel: "Cinzel", "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Sometype Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --radius-none: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-full: 0px;
+}
+
+@property --open {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    border-radius: 0px !important;
+  }
+
+  html {
+    background-color: var(--color-alabaster);
+    color: var(--color-obsidian);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--color-alabaster);
+    color: var(--color-obsidian);
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: var(--color-obsidian);
+    color: var(--color-alabaster);
+  }
+}
+
+.hairline-border {
+  border-color: var(--color-hairline);
+}
+
+.couture-frame-34 {
+  aspect-ratio: 3 / 4;
+}
+
+.couture-frame-45 {
+  aspect-ratio: 4 / 5;
+}
+
+/* Signature codrops-paper rotating clip-path button micro-interaction */
+.ml-btn {
+  --open: 0;
+  --inset-x: 1.25rem;
+  --inset-y: 1.1rem;
+  --over: 0.25rem;
+  --pivot: calc((1 - var(--open)) * (100% - 2rem) + var(--open) * 50%);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.75rem;
+  overflow: hidden;
+  background-color: var(--color-obsidian);
+  color: var(--color-alabaster);
+  border: 1px solid var(--color-obsidian);
+  padding: 0.9rem 1.25rem;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: --open 650ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ml-btn:hover,
+.ml-btn:focus-visible {
+  --open: 1;
+}
+
+.ml-btn__face {
+  position: absolute;
+  inset: 0;
+  background-color: var(--color-alabaster);
+  color: var(--color-obsidian);
+  clip-path: inset(
+    calc((1 - var(--open)) * var(--inset-y) - var(--open) * var(--over))
+    calc((1 - var(--open)) * var(--inset-x) - var(--open) * var(--over))
+    calc((1 - var(--open)) * var(--inset-y) - var(--open) * var(--over))
+    calc((1 - var(--open)) * (100% - var(--inset-x) * 2) - var(--open) * var(--over))
+  );
+  transform: rotate(calc(var(--open) * 180deg));
+  transform-origin: var(--pivot) 50%;
+}
+
+.ml-btn__rider {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.75rem;
+  padding: 0.9rem 1.25rem;
+  transform: rotate(calc(var(--open) * -180deg));
+  transform-origin: var(--pivot) 50%;
+}
+
+.ml-btn--light {
+  background-color: var(--color-alabaster);
+  color: var(--color-obsidian);
+}
+
+.ml-btn--light .ml-btn__face {
+  background-color: var(--color-obsidian);
+  color: var(--color-alabaster);
+}
+
+/* Instagram Runway Gradient CTA (strictly gated by isValidRunwayUrl) */
+.ml-runway-btn {
+  background: linear-gradient(125deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);
+  color: #FAF8F5;
+  border: 1px solid #0D0D0D;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.ml-runway-btn:hover {
+  opacity: 0.92;
+}

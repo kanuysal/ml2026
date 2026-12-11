@@ -1,0 +1,285 @@
+---
+import '../styles/global.css';
+import CookieConsent from '../components/CookieConsent.astro';
+import {
+  LOCALE_META,
+  SUPPORTED_LOCALES,
+  getGalleryPath,
+  getLocalizedPath,
+  getSwitchLocalePath,
+  getUi,
+} from '../i18n/ui';
+import { siteConfig } from '../lib/couture';
+import { buildGeneralWhatsappUrl, getLocaleWhatsappInfo } from '../lib/whatsapp';
+import type { SupportedLocale } from '../types/couture';
+
+interface Props {
+  locale: SupportedLocale;
+  title?: string;
+  description?: string;
+  ogImage?: string;
+  hideFooter?: boolean;
+}
+
+const { locale, title, description, ogImage, hideFooter = false } = Astro.props;
+const ui = getUi(locale);
+const meta = LOCALE_META[locale];
+
+const resolvedTitle = title
+  ? `${title} | ${siteConfig.seo.siteName}`
+  : siteConfig.seo.defaultTitle[locale] || siteConfig.brand.name;
+const resolvedDescription = description || siteConfig.seo.defaultDescription[locale] || '';
+
+const canonicalPath = Astro.url.pathname.replace(/\/$/, '') || '/';
+const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
+const resolvedOgImage = ogImage || siteConfig.seo.ogImage;
+const ogImageAbsolute = resolvedOgImage.startsWith('http')
+  ? resolvedOgImage
+  : `${siteConfig.brand.domain}${resolvedOgImage}`;
+
+const primaryShowroom = locale === 'tr' ? siteConfig.showrooms[0] : siteConfig.showrooms[1] ?? siteConfig.showrooms[0];
+const secondaryShowroom = locale === 'tr' ? siteConfig.showrooms[1] : siteConfig.showrooms[0];
+const waInfo = getLocaleWhatsappInfo(locale);
+const waHref = buildGeneralWhatsappUrl(locale);
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{resolvedTitle}</title>
+    <meta name="description" content={resolvedDescription} />
+    <link rel="canonical" href={canonicalUrl} />
+
+    {SUPPORTED_LOCALES.map((loc) => (
+      <link
+        rel="alternate"
+        hreflang={LOCALE_META[loc].hreflang}
+        href={`${siteConfig.brand.domain}${getSwitchLocalePath(canonicalPath, loc)}`}
+      />
+    ))}
+    <link rel="alternate" hreflang="x-default" href={`${siteConfig.brand.domain}${getSwitchLocalePath(canonicalPath, 'tr')}`} />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={siteConfig.seo.siteName} />
+    <meta property="og:locale" content={meta.ogLocale} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:title" content={resolvedTitle} />
+    <meta property="og:description" content={resolvedDescription} />
+    <meta property="og:image" content={ogImageAbsolute} />
+
+    <link rel="icon" type="image/png" href="/brand/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="/brand/logo-mark.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&subset=latin,latin-ext&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-alabaster text-obsidian antialiased selection:bg-obsidian selection:text-alabaster">
+    <header class="sticky top-0 z-50 border-b border-hairline bg-alabaster/90 backdrop-blur-md">
+      <div class="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-4 py-3 md:px-8">
+        <div class="flex items-center gap-6">
+          <a href={getLocalizedPath(locale, '/')} class="inline-flex items-center gap-2 font-[Cinzel,'Cormorant_Garamond',Georgia,serif] text-lg md:text-2xl tracking-[0.18em] uppercase whitespace-nowrap">
+            <img src="/brand/logo-mark.svg" alt="" class="h-6 w-5 object-contain" />
+            <span>{locale === 'tr' ? 'MİNA LİDYA' : 'MINA LIDYA'}</span>
+          </a>
+          <nav class="hidden lg:flex items-center gap-6 font-mono text-[11px] tracking-[0.2em] uppercase">
+            <a href={getLocalizedPath(locale, '/')} class="hover:text-champagne transition-colors">
+              {ui.nav.atelier}
+            </a>
+            <a href={getGalleryPath(locale)} class="hover:text-champagne transition-colors">
+              {ui.nav.collection}
+            </a>
+            <a href={waHref} target="_blank" rel="noreferrer" class="hover:text-champagne transition-colors">
+              {ui.nav.appointment}
+            </a>
+          </nav>
+        </div>
+
+        <div class="flex items-center gap-2 md:gap-4">
+          <!-- Line Preference Toggle (Klasik <-> Tesettür) -->
+          <div
+            class="inline-flex border border-obsidian bg-alabaster font-mono text-[10px] tracking-[0.16em] uppercase"
+            role="group"
+            aria-label={ui.collection.lineLabel}
+          >
+            <button
+              type="button"
+              data-header-line="classic"
+              class="px-2.5 py-1.5 transition-colors cursor-pointer bg-obsidian text-alabaster"
+            >
+              {ui.nav.classic}
+            </button>
+            <button
+              type="button"
+              data-header-line="modest"
+              class="px-2.5 py-1.5 transition-colors cursor-pointer text-obsidian hover:bg-ivory"
+            >
+              {ui.nav.modest}
+            </button>
+          </div>
+
+          <!-- Language Switcher + Matched-Width Live Spotlight Search Trigger -->
+          <div class="flex flex-col items-stretch gap-1">
+            <div class="flex items-center border border-hairline font-mono text-[10px] tracking-[0.15em] uppercase">
+              {SUPPORTED_LOCALES.map((loc) => (
+                <a
+                  href={getSwitchLocalePath(canonicalPath, loc)}
+                  data-locale-link={loc}
+                  class:list={[
+                    'px-2 py-1 transition-colors',
+                    loc === locale
+                      ? 'bg-obsidian text-alabaster'
+                      : 'text-obsidian hover:bg-ivory',
+                  ]}
+                >
+                  {LOCALE_META[loc].label}
+                </a>
+              ))}
+            </div>
+            <button
+              type="button"
+              data-spotlight-trigger
+              data-spotlight-locale={locale}
+              class="w-full cursor-pointer border border-obsidian bg-alabaster px-1.5 py-0.5 text-center font-mono text-[9px] tracking-[0.16em] uppercase text-obsidian hover:bg-obsidian hover:text-alabaster transition-colors"
+            >
+              ⌕ {locale === 'tr' ? 'ARA' : locale === 'es' ? 'BUSCAR' : 'SEARCH'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <slot />
+
+    {!hideFooter && (
+      <footer id="showrooms" class="border-t border-hairline bg-obsidian text-alabaster">
+        <div class="mx-auto grid max-w-[1600px] grid-cols-1 gap-10 px-6 py-16 md:grid-cols-3 md:px-8">
+          <div class="space-y-4">
+            <p class="font-mono text-[11px] tracking-[0.25em] text-champagne uppercase">
+              {ui.footer.atelier}
+            </p>
+            <p class="font-serif text-3xl uppercase tracking-[0.06em]">{siteConfig.brand.name}</p>
+            <p class="text-sm text-alabaster/70 leading-relaxed">
+              {siteConfig.brand.heritage[locale]}
+            </p>
+            <a
+              href={waHref}
+              target="_blank"
+              rel="noreferrer"
+              class="inline-flex items-center gap-3 border border-champagne px-5 py-3 font-mono text-[11px] tracking-[0.2em] text-champagne uppercase hover:bg-champagne hover:text-obsidian transition-colors"
+            >
+              <span>{ui.nav.appointment}</span>
+              <span>({waInfo.display})</span>
+            </a>
+          </div>
+
+          <div class="space-y-5">
+            <p class="font-mono text-[11px] tracking-[0.25em] text-champagne uppercase">
+              {ui.footer.showrooms}
+            </p>
+            {primaryShowroom && (
+              <div class="border-l border-champagne/60 pl-4 space-y-1">
+                <p class="font-mono text-xs uppercase">{primaryShowroom.city}</p>
+                <p class="text-sm text-alabaster/75">{primaryShowroom.address}</p>
+                <p class="font-mono text-xs text-champagne">{primaryShowroom.displayPhone}</p>
+                <p class="font-mono text-[11px] text-alabaster/50">{primaryShowroom.email}</p>
+              </div>
+            )}
+            {secondaryShowroom && (
+              <div class="border-l border-alabaster/25 pl-4 space-y-1">
+                <p class="font-mono text-xs uppercase">{secondaryShowroom.city}</p>
+                <p class="text-sm text-alabaster/75">{secondaryShowroom.address}</p>
+                <p class="font-mono text-xs text-champagne">{secondaryShowroom.displayPhone}</p>
+                <p class="font-mono text-[11px] text-alabaster/50">{secondaryShowroom.email}</p>
+              </div>
+            )}
+          </div>
+
+          <div class="space-y-4">
+            <p class="font-mono text-[11px] tracking-[0.25em] text-champagne uppercase">
+              {ui.footer.collections}
+            </p>
+            <ul class="grid grid-cols-2 gap-2 font-mono text-xs text-alabaster/80">
+              {siteConfig.categories.map((cat) => (
+                <li>
+                  <a href={getGalleryPath(locale, cat.slug)} class="hover:text-champagne transition-colors">
+                    {cat.label[locale]}
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <div class="pt-4 flex gap-6 font-mono text-xs uppercase">
+              <a href={siteConfig.socials.instagram} target="_blank" rel="noreferrer" class="underline hover:text-champagne">
+                Instagram
+              </a>
+              <a href={siteConfig.socials.facebook} target="_blank" rel="noreferrer" class="underline hover:text-champagne">
+                Facebook
+              </a>
+            </div>
+          </div>
+        </div>
+        <div class="border-t border-alabaster/10 px-6 py-4 text-center font-mono text-[10px] tracking-[0.2em] text-alabaster/50 uppercase">
+          © 2026 {siteConfig.brand.name} — {ui.footer.rights}
+        </div>
+      </footer>
+    )}
+
+    <CookieConsent locale={locale} />
+
+    <script>
+      import '../lib/spotlight-search';
+      import Lenis from 'lenis';
+      import { readStoredLine, setActiveCoutureLine, type ActiveCoutureLine } from '../lib/line-state';
+
+      // Preserve active search params (e.g. ?line=modest&category=nisan-elbisesi) across language switches
+      if (window.location.search) {
+        document.querySelectorAll<HTMLAnchorElement>('[data-locale-link]').forEach((a) => {
+          const href = a.getAttribute('href');
+          if (href && !href.includes('?')) {
+            a.setAttribute('href', `${href}${window.location.search}`);
+          }
+        });
+      }
+
+      const syncHeaderLineButtons = (active: ActiveCoutureLine) => {
+        document.querySelectorAll<HTMLButtonElement>('[data-header-line]').forEach((btn) => {
+          const isMatch = btn.dataset.headerLine === active;
+          btn.classList.toggle('bg-obsidian', isMatch);
+          btn.classList.toggle('text-alabaster', isMatch);
+          btn.classList.toggle('text-obsidian', !isMatch);
+        });
+      };
+
+      const initialLine = readStoredLine('classic');
+      document.documentElement.dataset.coutureLine = initialLine;
+      syncHeaderLineButtons(initialLine);
+
+      document.querySelectorAll<HTMLButtonElement>('[data-header-line]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.headerLine === 'modest' ? 'modest' : 'classic';
+          setActiveCoutureLine(target);
+        });
+      });
+
+      window.addEventListener('ml:line-change', (e) => {
+        const line = (e as CustomEvent<{ line: ActiveCoutureLine }>).detail.line;
+        syncHeaderLineButtons(line);
+      });
+
+      // Lenis smooth scroll (paused cleanly on reduced motion or elements with data-lenis-prevent)
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const lenis = new Lenis({ lerp: 0.1, smoothWheel: true });
+        (window as unknown as { __mlLenis?: Lenis }).__mlLenis = lenis;
+        const raf = (time: number) => {
+          lenis.raf(time);
+          requestAnimationFrame(raf);
+        };
+        requestAnimationFrame(raf);
+      }
+    </script>
+  </body>
+</html>
