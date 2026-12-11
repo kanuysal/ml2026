@@ -65,7 +65,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import gsap from 'gsap';
-import { getScrollY, isMouseMode, onWrite } from './runtime';
+import { getHand, getScrollY, isMouseMode, onWrite } from './runtime';
 
 const props = defineProps<{
   locale: string;
@@ -131,16 +131,32 @@ onMounted(() => {
   }, sectionEl.value ?? undefined);
 
   if (!mouse) {
-    let lastY = -1;
+    let lastSig = '';
     unScroll = onWrite(() => {
       const y = getScrollY();
-      if (y === lastY || !titleWrap.value || !bottomBar.value) return;
-      lastY = y;
+      const hand = getHand();
+      const w = Math.max(window.innerWidth, 1);
+      const h = Math.max(window.innerHeight, 1);
+      const nx = ((hand.x / w) - 0.5) * 2;
+      const ny = ((hand.y / h) - 0.5) * 2;
+      const pull = Math.min(1, Math.max(0, hand.pull));
+
+      const sig = `${Math.round(y)}:${nx.toFixed(2)}:${ny.toFixed(2)}:${pull.toFixed(2)}`;
+      if (sig === lastSig || !titleWrap.value || !bottomBar.value) return;
+      lastSig = sig;
+
       const vh = Math.max(window.innerHeight, 1);
       const p = Math.min(1, Math.max(0, y / (vh * 0.85)));
-      titleWrap.value.style.transform = `translate3d(0, ${Math.round(p * -24)}px, 0)`;
+      const ghostX = Math.round(nx * 10 * pull);
+      const ghostY = Math.round(ny * 8 * pull);
+
+      titleWrap.value.style.transform = `translate3d(${ghostX}px, ${Math.round(p * -24) + ghostY}px, 0)`;
       titleWrap.value.style.opacity = `${Math.max(0.15, 1 - p * 0.95)}`;
       bottomBar.value.style.opacity = `${Math.max(0, 1 - p * 1.35)}`;
+
+      if (band.value) {
+        band.value.style.transform = `translate3d(${-ghostX}px, ${ghostY}px, 0)`;
+      }
     });
   }
 });

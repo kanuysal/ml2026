@@ -14,6 +14,7 @@ export const snappy = (t: number) => {
 };
 
 export type Hand = { x: number; y: number; pull: number };
+export type MobileHeroMotionMode = 'auto' | 'on' | 'off';
 
 const POINTER = '(hover: hover) and (pointer: fine)';
 const MAX_RATIO = 4;
@@ -28,12 +29,38 @@ let prevTime = 0;
 
 let lastTouchScrollY = 0;
 let touchVelocity = 0;
+let phantomHandEnabled = false;
+let phantomPhase = 0;
+let phantomIdleTimer: number | null = null;
 
 const handState: Hand = { x: 0, y: 0, pull: 0 };
 const handX = new Spring(0, { response: 0.28, dampingRatio: 1 });
 const handY = new Spring(0, { response: 0.28, dampingRatio: 1 });
 const handPull = new Spring(0, { response: 0.35, dampingRatio: 1 });
 let handPrimed = false;
+
+function isCapableMobileDevice(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const cores = nav.hardwareConcurrency ?? 4;
+  const memory = nav.deviceMemory ?? 4;
+  return cores >= 6 && memory >= 4;
+}
+
+export function configureMobileHeroMotion(mode: MobileHeroMotionMode = 'auto') {
+  if (mouseMode) {
+    phantomHandEnabled = false;
+    return;
+  }
+  if (mode === 'on') {
+    phantomHandEnabled = true;
+  } else if (mode === 'off') {
+    phantomHandEnabled = false;
+    handPull.setTarget(0);
+  } else {
+    phantomHandEnabled = isCapableMobileDevice();
+  }
+}
 
 export function initPaperRuntime() {
   if (initialized || typeof window === 'undefined') return;
@@ -45,6 +72,10 @@ export function initPaperRuntime() {
   }
 
   mouseMode = html.classList.contains('mouse');
+  if (!mouseMode) {
+    phantomHandEnabled = isCapableMobileDevice();
+  }
+
   lenisInstance = mouseMode ? new Lenis({ lerp: 0.11 }) : null;
   if (lenisInstance) {
     (lenisInstance as unknown as { updateClassName: () => void }).updateClassName = () => {};
@@ -59,6 +90,24 @@ export function initPaperRuntime() {
     handX.setTarget(clientX);
     handY.setTarget(clientY);
     handPull.setTarget(1);
+  };
+
+  const triggerPhantomFromScroll = (deltaY: number) => {
+    if (mouseMode || !phantomHandEnabled) return;
+    const w = Math.max(window.innerWidth, 1);
+    const h = Math.max(window.innerHeight, 1);
+    phantomPhase += Math.min(Math.abs(deltaY) * 0.015, 0.45);
+    const ghostX = w * (0.5 + Math.cos(phantomPhase) * 0.28);
+    const ghostY = h * (0.42 + Math.sin(phantomPhase * 0.85) * 0.22);
+    updatePointerTarget(ghostX, ghostY);
+
+    if (phantomIdleTimer !== null) {
+      window.clearTimeout(phantomIdleTimer);
+    }
+    phantomIdleTimer = window.setTimeout(() => {
+      handPull.setTarget(0);
+      phantomIdleTimer = null;
+    }, 320);
   };
 
   const onMove = (e: PointerEvent) => {
@@ -85,6 +134,9 @@ export function initPaperRuntime() {
       const instantVel = rawDelta / Math.max(ratio, 0.5);
       touchVelocity += (instantVel - touchVelocity) * 0.24;
       if (Math.abs(touchVelocity) < 0.01) touchVelocity = 0;
+      if (Math.abs(rawDelta) > 1.5) {
+        triggerPhantomFromScroll(rawDelta);
+      }
     }
 
     if (handX.sleeping && handY.sleeping && handPull.sleeping) return;

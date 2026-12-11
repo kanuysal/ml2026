@@ -20,6 +20,16 @@ import type {
 const SESSION_KEY = 'ml_studio_pin';
 const DRAFT_KEY = 'ml_studio_draft_v1';
 
+type MobileHeroMotionPref = 'auto' | 'on' | 'off';
+type DefaultCollectionViewPref = 'auto' | 'sphere' | 'grid';
+
+interface StudioDisplayConfig extends SiteConfig {
+  displayPreferences?: {
+    mobileHeroMotion?: MobileHeroMotionPref;
+    defaultCollectionView?: DefaultCollectionViewPref;
+  };
+}
+
 interface SavedDraftEnvelope {
   updatedAt: string;
   product: CoutureProduct;
@@ -84,7 +94,7 @@ export function StudioApp() {
   const [toast, setToast] = useState<string | null>(null);
 
   const [collection, setCollection] = useState<CoutureProduct[]>([]);
-  const [config, setConfig] = useState<SiteConfig | null>(null);
+  const [config, setConfig] = useState<StudioDisplayConfig | null>(null);
   const [mediaFiles, setMediaFiles] = useState<string[]>([]);
   const [thumbFiles, setThumbFiles] = useState<string[]>([]);
 
@@ -106,7 +116,6 @@ export function StudioApp() {
   const [uploadingPopupMedia, setUploadingPopupMedia] = useState(false);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
 
-  // Quick add attribute & swatch inputs
   const [keywordInput, setKeywordInput] = useState('');
   const [newAttrGroup, setNewAttrGroup] = useState<
     'silhouettes' | 'fabrics' | 'necklines' | 'sleeves' | 'trains' | 'seasons' | 'sizes'
@@ -120,7 +129,6 @@ export function StudioApp() {
     window.setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 3800);
   };
 
-  // Detect uncommitted recovery draft on mount
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
@@ -136,7 +144,6 @@ export function StudioApp() {
     }
   }, []);
 
-  // Auto-save in-progress product edits while editing
   useEffect(() => {
     if (typeof window === 'undefined' || !editing) return;
     const envelope: SavedDraftEnvelope = {
@@ -175,7 +182,7 @@ export function StudioApp() {
         ok: boolean;
         mode?: 'local' | 'cloudflare';
         collection?: CoutureProduct[];
-        config?: SiteConfig;
+        config?: StudioDisplayConfig;
         mediaFiles?: string[];
         thumbFiles?: string[];
         error?: string;
@@ -188,7 +195,6 @@ export function StudioApp() {
       setCollection(loadedCol);
       setConfig(data.config || null);
 
-      // Merge directory files with every image referenced in collection so 100% of memory is selectable
       const mergedMedia = new Set<string>(data.mediaFiles || []);
       for (const item of loadedCol) {
         if (item.coverImage?.startsWith('/uploads/couture/')) {
@@ -217,13 +223,8 @@ export function StudioApp() {
     if (pin) void fetchState(pin);
   }, [pin, fetchState]);
 
-  // Set of filenames guaranteed to exist in `/uploads/couture/thumbs/`
   const thumbSet = useMemo(() => new Set(thumbFiles), [thumbFiles]);
 
-  /**
-   * Smart preview resolver: uses lightweight 480x640 thumb ONLY when it exists in `thumbs/`,
-   * otherwise loads the real `/uploads/couture/` WebP directly so ZERO gallery/library images break!
-   */
   const resolvePreviewSrc = useCallback(
     (url: string): string => {
       if (!url) return '';
@@ -237,7 +238,6 @@ export function StudioApp() {
     [thumbSet]
   );
 
-  // Map every media filename to the gown(s) currently using it so Media Library is searchable by Model Title, Code, or Category!
   const mediaMetaMap = useMemo(() => {
     const map = new Map<string, { label: string; searchBlob: string }>();
     for (const p of collection) {
@@ -317,7 +317,7 @@ export function StudioApp() {
     }
   };
 
-  const persistConfig = async (nextCfg: SiteConfig, customMsg?: string): Promise<boolean> => {
+  const persistConfig = async (nextCfg: StudioDisplayConfig, customMsg?: string): Promise<boolean> => {
     setSaving(true);
     setConfig(nextCfg);
     try {
@@ -326,7 +326,7 @@ export function StudioApp() {
         headers: { 'Content-Type': 'application/json', 'X-Studio-Pin': pin },
         body: JSON.stringify({
           config: nextCfg,
-          message: customMsg || 'chore(studio): update site config & marquee pins',
+          message: customMsg || 'chore(studio): update site config & display preferences',
         }),
       });
       const json = (await res.json()) as { ok: boolean; error?: string };
@@ -341,10 +341,6 @@ export function StudioApp() {
     }
   };
 
-  /**
-   * Ensures that if the user promotes a non-cover gallery image (e.g. `-03.webp`) to Cover (`coverImage`),
-   * its `480x640` sphere thumbnail exists in `/uploads/couture/thumbs/`!
-   */
   const ensureCoverThumbnailExists = async (coverUrl: string): Promise<void> => {
     if (!coverUrl || !coverUrl.startsWith('/uploads/couture/')) return;
     const fileName = coverUrl.split('/').pop();
@@ -367,7 +363,7 @@ export function StudioApp() {
         setThumbFiles((prev) => Array.from(new Set([...prev, fileName])).sort());
       }
     } catch {
-      // non-fatal; UI still falls back to full image cleanly
+      // non-fatal
     }
   };
 
@@ -400,7 +396,6 @@ export function StudioApp() {
     [config]
   );
 
-  // Live Category Marquee Simulation (mirrors `getCategoriesForLine` deduplication for Tab 02 live preview)
   const marqueePreviewByLine = useMemo(() => {
     const computeForLine = (line: 'classic' | 'modest') => {
       const visible = collection.filter((p) => !p.hidden && matchesCoutureLine(p, line));
@@ -473,7 +468,6 @@ export function StudioApp() {
     setConfig({ ...config, categories: nextCats });
   };
 
-  // Unified ordered gallery helper for currently edited product (#01 is always coverImage)
   const editingImages = useMemo(() => {
     if (!editing) return [];
     return Array.from(new Set([editing.coverImage, ...(editing.gallery || [])].filter(Boolean)));
@@ -746,7 +740,7 @@ export function StudioApp() {
     const currentPool = config.attributePool || {};
     const existingList = currentPool[newAttrGroup] || [];
     if (!existingList.includes(val)) {
-      const nextCfg: SiteConfig = {
+      const nextCfg: StudioDisplayConfig = {
         ...config,
         attributePool: {
           ...currentPool,
@@ -795,7 +789,7 @@ export function StudioApp() {
       ...existingColors.filter((c) => c.name.toLowerCase() !== name.toLowerCase()),
       { name, hex: newColorHex },
     ];
-    const nextCfg: SiteConfig = {
+    const nextCfg: StudioDisplayConfig = {
       ...config,
       attributePool: {
         ...currentPool,
@@ -870,6 +864,23 @@ export function StudioApp() {
     });
   };
 
+  const updateDisplayPref = <
+    K extends keyof NonNullable<StudioDisplayConfig['displayPreferences']>,
+  >(
+    key: K,
+    val: NonNullable<StudioDisplayConfig['displayPreferences']>[K]
+  ) => {
+    if (!config) return;
+    setConfig({
+      ...config,
+      displayPreferences: {
+        mobileHeroMotion: config.displayPreferences?.mobileHeroMotion ?? 'auto',
+        defaultCollectionView: config.displayPreferences?.defaultCollectionView ?? 'auto',
+        [key]: val,
+      },
+    });
+  };
+
   const deleteOrphanPreview = useMemo(() => {
     if (!deleteTarget) return { orphans: 0, preserved: 0 };
     const remaining = collection.filter((p) => p.id !== deleteTarget.id);
@@ -884,7 +895,6 @@ export function StudioApp() {
     return { orphans, preserved: Math.max(0, totalUnique - orphans) };
   }, [deleteTarget, collection]);
 
-  // --- PIN GATE ---
   if (!unlocked) {
     return (
       <div
@@ -929,9 +939,13 @@ export function StudioApp() {
     );
   }
 
+  const currentMobileHeroMotion: MobileHeroMotionPref =
+    config?.displayPreferences?.mobileHeroMotion ?? 'auto';
+  const currentDefaultCollectionView: DefaultCollectionViewPref =
+    config?.displayPreferences?.defaultCollectionView ?? 'auto';
+
   return (
     <div lang="tr" className="min-h-dvh bg-[#FAF8F5] text-[#0D0D0D] pb-24">
-      {/* FIXED TOP BAR */}
       <header className="sticky top-0 z-30 border-b border-[rgba(13,13,13,0.16)] bg-[#FAF8F5]/95 backdrop-blur-md">
         <div className="mx-auto max-w-6xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -973,7 +987,6 @@ export function StudioApp() {
           </div>
         </div>
 
-        {/* THREE-TAB SWITCHER */}
         <div className="mx-auto max-w-6xl px-4 grid grid-cols-1 sm:grid-cols-3 border-t border-[rgba(13,13,13,0.12)]">
           <button
             type="button"
@@ -1011,10 +1024,8 @@ export function StudioApp() {
         </div>
       )}
 
-      {/* TAB 01: COLLECTION & FEATURED SHOWCASE */}
       {tab === 'collection' && (
         <main className="mx-auto max-w-6xl px-4 py-6 space-y-5">
-          {/* ACCIDENTAL EXIT AUTO-DRAFT RECOVERY BANNER */}
           {recoveryDraft && !editing && (
             <div className="border-2 border-[#0D0D0D] bg-[#C5A880]/25 p-4 flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -1063,7 +1074,6 @@ export function StudioApp() {
             </button>
           </div>
 
-          {/* FILTER BAR */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             <input
               type="search"
@@ -1112,7 +1122,6 @@ export function StudioApp() {
             GÖSTERİLEN: {filteredProducts.length} MODEL {saving ? '// KAYDEDİLİYOR...' : ''}
           </p>
 
-          {/* COMPACT SINGLE-HANDED CARDS */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredProducts.slice(0, 80).map((item) => (
               <article
@@ -1154,7 +1163,6 @@ export function StudioApp() {
                     </p>
                   </div>
 
-                  {/* ONE-TAP CONTROLS */}
                   <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
                     <button
                       type="button"
@@ -1239,7 +1247,6 @@ export function StudioApp() {
         </main>
       )}
 
-      {/* TAB 02: MANUAL + AUTO-UNIQUE CATEGORY MARQUEE CURATION */}
       {tab === 'marquee' && config && (
         <main className="mx-auto max-w-6xl px-4 py-6 space-y-5">
           <div className="border border-[#C5A880] bg-[#F3EFEA] p-4 flex flex-wrap items-center justify-between gap-3">
@@ -1293,7 +1300,6 @@ export function StudioApp() {
                     </p>
                   </div>
 
-                  {/* CLASSIC LINE PICKER */}
                   <div className="lg:col-span-4 flex items-center gap-3">
                     {classicPick?.product ? (
                       <img
@@ -1346,7 +1352,6 @@ export function StudioApp() {
                     </div>
                   </div>
 
-                  {/* MODEST LINE PICKER */}
                   <div className="lg:col-span-5 flex items-center gap-3 border-t lg:border-t-0 lg:border-l border-[rgba(13,13,13,0.12)] pt-3 lg:pt-0 lg:pl-4">
                     {modestPick?.product ? (
                       <img
@@ -1405,7 +1410,6 @@ export function StudioApp() {
         </main>
       )}
 
-      {/* SAFE DELETE MODAL WITH PRE-DELETE DOWNLOAD & ORPHAN CHECK */}
       {deleteTarget && (
         <div
           data-lenis-prevent
@@ -1453,13 +1457,12 @@ export function StudioApp() {
         </div>
       )}
 
-      {/* TAB 03: HOMEPAGE POPUP & SETTINGS */}
       {tab === 'popup' && config && (
         <main className="mx-auto max-w-5xl px-4 py-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
           <div className="space-y-5 border border-[#0D0D0D] bg-[#FFFFFF] p-6">
             <div className="flex items-center justify-between border-b border-[rgba(13,13,13,0.12)] pb-3">
               <h2 className="font-mono text-xs tracking-[0.18em] uppercase">
-                03 // HOMEPAGE POPUP AYARLARI
+                03 // HOMEPAGE POPUP & GÖRÜNÜM AYARLARI
               </h2>
               <label className="inline-flex items-center gap-2 font-mono text-xs cursor-pointer">
                 <input
@@ -1470,6 +1473,56 @@ export function StudioApp() {
                 />
                 AKTİF
               </label>
+            </div>
+
+            <div className="space-y-3 border border-[#0D0D0D] bg-[#FAF8F5] p-3.5 font-mono text-xs">
+              <p className="text-[10px] font-bold tracking-[0.16em] uppercase text-[#0D0D0D]">
+                MOBİL & KOLEKSİYON GÖRÜNÜM ŞALTERLERİ
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] uppercase mb-1">
+                    Mobil Hero Hayalet Hareket
+                  </label>
+                  <select
+                    value={currentMobileHeroMotion}
+                    onChange={(e) =>
+                      updateDisplayPref(
+                        'mobileHeroMotion',
+                        e.target.value as MobileHeroMotionPref
+                      )
+                    }
+                    className="w-full border border-[#0D0D0D] bg-white px-2.5 py-2 text-xs"
+                  >
+                    <option value="auto">Otomatik (Cihaz Kaynağına Göre)</option>
+                    <option value="on">Açık (Scroll Hayalet Aktif)</option>
+                    <option value="off">Kapalı (Sade / Güvenli)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] uppercase mb-1">
+                    Koleksiyon Başlangıç Görünümü
+                  </label>
+                  <select
+                    value={currentDefaultCollectionView}
+                    onChange={(e) =>
+                      updateDisplayPref(
+                        'defaultCollectionView',
+                        e.target.value as DefaultCollectionViewPref
+                      )
+                    }
+                    className="w-full border border-[#0D0D0D] bg-white px-2.5 py-2 text-xs"
+                  >
+                    <option value="auto">Otomatik (Mobil Grid / Masaüstü Küre)</option>
+                    <option value="sphere">3D Küre</option>
+                    <option value="grid">Editoryal Grid</option>
+                  </select>
+                </div>
+              </div>
+              <p className="text-[9px] opacity-65 leading-relaxed">
+                Otomatik modda çekirdek ve bellek kapasitesi yüksek telefonlarda hareket açılır,
+                düşük kaynaklı cihazlarda otomatik sade kalır.
+              </p>
             </div>
 
             {(['tr', 'en', 'es'] as const).map((loc) => (
@@ -1745,7 +1798,6 @@ export function StudioApp() {
             </button>
           </div>
 
-          {/* LIVE INTERACTIVE POPUP PREVIEW */}
           <div className="space-y-4">
             <p className="font-mono text-[10px] tracking-[0.2em] uppercase opacity-60">
               CANLI POPUP ÖNİZLEMESİ
@@ -1828,7 +1880,6 @@ export function StudioApp() {
         </main>
       )}
 
-      {/* PRODUCT EDITOR DRAWER */}
       {editing && (
         <div
           data-lenis-prevent
@@ -1895,7 +1946,6 @@ export function StudioApp() {
               </div>
             </div>
 
-            {/* CATEGORIES */}
             <div>
               <p className="font-mono text-[10px] uppercase mb-2 opacity-65">KATEGORİLER</p>
               <div className="flex flex-wrap gap-1.5">
@@ -1927,7 +1977,6 @@ export function StudioApp() {
               </div>
             </div>
 
-            {/* BULK DRAG-DROP PHOTO UPLOAD + SHARED MEDIA LIBRARY (MOVED HIGHER FOR FAST WORKFLOW) */}
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -1981,7 +2030,6 @@ export function StudioApp() {
                 </div>
               </div>
 
-              {/* SHARED MEDIA LIBRARY PICKER (ZERO BROKEN THUMBS, SEARCH BY GOWN NAME / CATEGORY / FILE) */}
               {showMediaPicker && (
                 <div className="border border-[#0D0D0D] bg-[#FAF8F5] p-3 space-y-3 max-h-96 overflow-y-auto">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2076,7 +2124,6 @@ export function StudioApp() {
                 </div>
               )}
 
-              {/* CURRENT PRODUCT GALLERY CARDS (ALL IMAGES VISIBLE + ZOOM + REORDER + DELETE) */}
               {editingImages.length === 0 ? (
                 <div className="border border-dashed border-[rgba(13,13,13,0.3)] bg-[#FAF8F5] p-6 text-center font-mono text-xs opacity-70">
                   Henüz görsel seçilmedi. Yukarıdan cihazdan yükleyin veya{' '}
@@ -2095,7 +2142,6 @@ export function StudioApp() {
                         }`}
                       >
                         <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#F3EFEA]">
-                          {/* Load actual product image directly so gallery photos #02..#10 NEVER break */}
                           <img
                             src={isCover ? resolvePreviewSrc(url) : url}
                             onError={(e) => {
@@ -2176,7 +2222,6 @@ export function StudioApp() {
               )}
             </div>
 
-            {/* AGGREGATED ATTRIBUTES POOL + NEW ATTRIBUTE CREATOR */}
             <div className="space-y-4 border border-[rgba(13,13,13,0.14)] bg-white p-4">
               <p className="font-mono text-[10px] uppercase opacity-65">
                 ÖZELLİK HAVUZU (MEVCUT + YENİ ÖZELLİK EKLE)
@@ -2286,7 +2331,6 @@ export function StudioApp() {
                 </div>
               </div>
 
-              {/* MULTI-SELECT FABRICS */}
               <div>
                 <p className="font-mono text-[10px] uppercase mb-1.5 opacity-65">
                   KUMAŞLAR (ÇOKLU SEÇİM)
@@ -2324,7 +2368,6 @@ export function StudioApp() {
                 </div>
               </div>
 
-              {/* MULTI-SELECT SIZES */}
               <div>
                 <p className="font-mono text-[10px] uppercase mb-1.5 opacity-65">
                   BEDEN SEÇENEKLERİ
@@ -2356,7 +2399,6 @@ export function StudioApp() {
                 </div>
               </div>
 
-              {/* ADD NEW ATTRIBUTE VALUE */}
               <div className="flex flex-wrap gap-2 border-t border-[rgba(13,13,13,0.1)] pt-3 font-mono text-xs">
                 <select
                   value={newAttrGroup}
@@ -2388,7 +2430,6 @@ export function StudioApp() {
               </div>
             </div>
 
-            {/* COUTURE COLOR SWATCHES + NEW COLOR CREATOR */}
             <div className="space-y-3 border border-[rgba(13,13,13,0.14)] bg-white p-4">
               <p className="font-mono text-[10px] uppercase opacity-65">COUTURE RENK KARTELASI</p>
               <div className="flex flex-wrap gap-2">
@@ -2446,7 +2487,6 @@ export function StudioApp() {
               </div>
             </div>
 
-            {/* SEARCH KEYWORDS */}
             <div className="space-y-2 border border-[rgba(13,13,13,0.14)] bg-white p-4">
               <p className="font-mono text-[10px] uppercase opacity-65">
                 ARAMA ANAHTAR KELİMELERİ (SPOTLIGHT INDEX)
@@ -2512,7 +2552,6 @@ export function StudioApp() {
               </div>
             </div>
 
-            {/* TITLES & EDITORIAL NOTES + TEMPLATE AUTO-FILL */}
             <div className="space-y-3 border border-[rgba(13,13,13,0.14)] bg-white p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-mono text-[10px] uppercase opacity-65">
@@ -2557,7 +2596,6 @@ export function StudioApp() {
               ))}
             </div>
 
-            {/* SMART RUNWAY URL */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label className="font-mono text-[10px] uppercase">RUNWAY VİDEO / REEL URL</label>
@@ -2604,7 +2642,6 @@ export function StudioApp() {
         </div>
       )}
 
-      {/* FULL-RES IMAGE PREVIEW LIGHTBOX INSIDE STUDIO */}
       {previewLightboxUrl && (
         <div
           data-lenis-prevent

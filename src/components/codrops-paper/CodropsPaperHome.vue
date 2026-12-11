@@ -96,8 +96,18 @@ import TestimonialsSection, { type BridalQuote } from './TestimonialsSection.vue
 import SiteFooter, { type FooterGroup } from './SiteFooter.vue';
 import type { FeaturedPaperItem } from './FeaturedGrid.vue';
 import type { CategoryTile } from './CultureRow.vue';
-import { getScrollY, getVelocity, initPaperRuntime, isMouseMode, onTick, onWrite } from './runtime';
+import {
+  configureMobileHeroMotion,
+  getScrollY,
+  getVelocity,
+  initPaperRuntime,
+  isMouseMode,
+  onTick,
+  onWrite,
+  type MobileHeroMotionMode,
+} from './runtime';
 import { readStoredLine, setActiveCoutureLine, type ActiveCoutureLine } from '../../lib/line-state';
+import rawSiteConfig from '../../data/site-config.json';
 
 export interface CodropsHomeProps {
   locale: string;
@@ -145,6 +155,11 @@ export interface CodropsHomeProps {
 const props = defineProps<CodropsHomeProps>();
 
 initPaperRuntime();
+const configuredMotion = (
+  rawSiteConfig as { displayPreferences?: { mobileHeroMotion?: MobileHeroMotionMode } }
+).displayPreferences?.mobileHeroMotion;
+configureMobileHeroMotion(configuredMotion ?? 'auto');
+
 const mouse = isMouseMode();
 const fluid = ref(false);
 const fluidSize = mouse ? 0.08 : 0.065;

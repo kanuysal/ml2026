@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import rawSiteConfig from '../../data/site-config.json';
 import { BRAND_LOGO_PATH, BRAND_LOGO_VIEWBOX } from '../../lib/brand-logo';
 import { readStoredLine, setActiveCoutureLine, type ActiveCoutureLine } from '../../lib/line-state';
 import { SphereGallery, type SphereOrientationSnapshot } from './sphere-gallery';
@@ -7,6 +8,20 @@ import { PlusIcon, useLocalTime } from './ui-primitives';
 import { WebglProvider } from './webgl-provider';
 
 const SPHERE_SESSION_KEY = 'ml_sphere_return_v1';
+const MOBILE_BREAKPOINT_PX = 650;
+
+type DefaultCollectionViewPref = 'auto' | 'sphere' | 'grid';
+
+const CONFIGURED_DEFAULT_VIEW: DefaultCollectionViewPref =
+  (rawSiteConfig as { displayPreferences?: { defaultCollectionView?: DefaultCollectionViewPref } })
+    .displayPreferences?.defaultCollectionView ?? 'auto';
+
+function detectDefaultGridMode(): boolean {
+  if (CONFIGURED_DEFAULT_VIEW === 'grid') return true;
+  if (CONFIGURED_DEFAULT_VIEW === 'sphere') return false;
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT_PX - 1}px)`).matches;
+}
 
 interface SphereReturnSession {
   line: ActiveCoutureLine;
@@ -42,7 +57,7 @@ function writeSphereSession(patch: Partial<SphereReturnSession>): void {
       category: 'gelinlik',
       fabric: '',
       runwayOnly: false,
-      gridMode: false,
+      gridMode: detectDefaultGridMode(),
       focusedSlug: null,
       orientation: null,
       scrollY: 0,
@@ -160,9 +175,12 @@ export function AtelierSphereApp({
     isRestoringFromProduct ? Boolean(initialSession?.runwayOnly) : false
   );
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
-  const [gridMode, setGridMode] = useState<boolean>(() =>
-    isRestoringFromProduct ? Boolean(initialSession?.gridMode) : false
-  );
+  const [gridMode, setGridMode] = useState<boolean>(() => {
+    if (isRestoringFromProduct && typeof initialSession?.gridMode === 'boolean') {
+      return initialSession.gridMode;
+    }
+    return detectDefaultGridMode();
+  });
   const [skipReveal, setSkipReveal] = useState<boolean>(isRestoringFromProduct);
   const orientationRef = useRef<SphereOrientationSnapshot | null>(
     isRestoringFromProduct ? initialSession?.orientation ?? null : null
@@ -290,7 +308,6 @@ export function AtelierSphereApp({
 
   return (
     <div className="relative min-h-dvh w-full bg-[#FAF8F5] text-[#0D0D0D] font-bold text-xs uppercase leading-[1.15em]">
-      {/* ATELIER-UI 6-COLUMN FIXED HEADER */}
       <nav className="fixed inset-x-0 top-0 z-50 grid grid-cols-6 gap-2 px-3 pt-3 pb-12 bg-gradient-to-b from-[#FAF8F5] via-[#FAF8F5]/85 to-transparent">
         <div className="col-span-2 md:col-span-1 self-start flex flex-col gap-1">
           <a
@@ -385,7 +402,6 @@ export function AtelierSphereApp({
         </div>
       </nav>
 
-      {/* EXPANDABLE ATELIER FILTER DRAWER */}
       {drawerOpen && (
         <aside
           data-lenis-prevent
@@ -507,7 +523,6 @@ export function AtelierSphereApp({
         </aside>
       )}
 
-      {/* 1:1 ATELIER-UI 3D SPHERE STAGE OR GRID FALLBACK */}
       {!gridMode ? (
         <>
           <WebglProvider>
@@ -532,7 +547,6 @@ export function AtelierSphereApp({
             )}
           </WebglProvider>
 
-          {/* CENTER MINA LIDYA ATELIER SEAL (when orbiting) */}
           {focusedProduct === null && (
             <h1 className="fixed inset-0 z-10 flex items-center justify-center gap-2.5 pointer-events-none leading-none">
               <svg
@@ -555,7 +569,6 @@ export function AtelierSphereApp({
             </h1>
           )}
 
-          {/* BOTTOM QUOTE OR FOCUSED GOWN SELECTION HUD (NO SKU CODE SHOWN) */}
           <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-30 pt-16 pb-5 bg-gradient-to-t from-[#FAF8F5] via-[#FAF8F5]/80 to-transparent px-4">
             {focusedProduct ? (
               <div className="pointer-events-auto mx-auto flex max-w-2xl flex-col sm:flex-row sm:items-center justify-between gap-4 border border-[#0D0D0D] bg-[#FAF8F5]/95 px-5 py-4 backdrop-blur-md">

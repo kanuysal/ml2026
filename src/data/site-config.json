@@ -73,6 +73,10 @@
     },
     "ogImage": "/uploads/couture/veronica-gelinlik-01.webp"
   },
+  "displayPreferences": {
+    "mobileHeroMotion": "auto",
+    "defaultCollectionView": "auto"
+  },
   "categories": [
     {
       "slug": "gelinlik",
