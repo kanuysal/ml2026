@@ -74,7 +74,7 @@
     "ogImage": "/uploads/couture/veronica-gelinlik-01.webp"
   },
   "displayPreferences": {
-    "mobileHeroMotion": "auto",
+    "mobileHeroMotion": "on",
     "defaultCollectionView": "auto"
   },
   "categories": [
@@ -257,19 +257,71 @@
   },
   "attributePool": {
     "colors": [
-      { "name": "Fildişi / Ivory", "hex": "#F7F3E9" },
-      { "name": "Kırık Beyaz / Off-White", "hex": "#FAF8F5" },
-      { "name": "Şampanya", "hex": "#C5A880" },
-      { "name": "Ekru", "hex": "#EFE7D6" },
-      { "name": "Pudra", "hex": "#E8C7C8" },
-      { "name": "Gold", "hex": "#D4AF37" },
-      { "name": "Gümüş", "hex": "#C0C4C8" },
-      { "name": "Bordo", "hex": "#6E1423" },
-      { "name": "Zümrüt", "hex": "#1B5E43" },
-      { "name": "Siyah", "hex": "#0D0D0D" }
+      {
+        "name": "Fildişi / Ivory",
+        "hex": "#F7F3E9"
+      },
+      {
+        "name": "Kırık Beyaz / Off-White",
+        "hex": "#FAF8F5"
+      },
+      {
+        "name": "Şampanya",
+        "hex": "#C5A880"
+      },
+      {
+        "name": "Ekru",
+        "hex": "#EFE7D6"
+      },
+      {
+        "name": "Pudra",
+        "hex": "#E8C7C8"
+      },
+      {
+        "name": "Gold",
+        "hex": "#D4AF37"
+      },
+      {
+        "name": "Gümüş",
+        "hex": "#C0C4C8"
+      },
+      {
+        "name": "Bordo",
+        "hex": "#6E1423"
+      },
+      {
+        "name": "Zümrüt",
+        "hex": "#1B5E43"
+      },
+      {
+        "name": "Siyah",
+        "hex": "#0D0D0D"
+      }
     ],
-    "sizes": ["34", "36", "38", "40", "42", "44", "46", "48", "50", "S", "M", "L", "XL"],
-    "trains": ["Şapel Kuyruk", "Katedral Kuyruk", "Demonte Kuyruk", "Yere Sıfır"],
-    "seasons": ["2026", "2027"]
+    "sizes": [
+      "34",
+      "36",
+      "38",
+      "40",
+      "42",
+      "44",
+      "46",
+      "48",
+      "50",
+      "S",
+      "M",
+      "L",
+      "XL"
+    ],
+    "trains": [
+      "Şapel Kuyruk",
+      "Katedral Kuyruk",
+      "Demonte Kuyruk",
+      "Yere Sıfır"
+    ],
+    "seasons": [
+      "2026",
+      "2027"
+    ]
   }
 }
