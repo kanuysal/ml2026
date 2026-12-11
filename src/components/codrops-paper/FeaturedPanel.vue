@@ -1,5 +1,5 @@
 <template>
-  <section id="featured">
+  <section id="featured" ref="sectionEl" class="relative">
     <div ref="slot" class="w-full touch:hidden" :style="{ height: height ? `${height}px` : undefined }" />
 
     <div
@@ -37,6 +37,7 @@ const props = defineProps<{
 
 const mouse = isMouseMode();
 
+const sectionEl = ref<HTMLElement | null>(null);
 const slot = ref<HTMLElement | null>(null);
 const panel = ref<HTMLElement | null>(null);
 const world = ref<HTMLElement | null>(null);
@@ -47,6 +48,10 @@ let last = Number.NaN;
 let fromBox = { x: 0, y: 0, w: 0, h: 0 };
 let toBox = { x: 0, y: 0, w: 0, h: 0 };
 const box = { x: 0, y: 0, w: 0, h: 0 };
+
+// Touch portal reveal metrics
+let touchRevealDist = 0;
+let touchInitialSideInset = 24;
 
 const docRect = (el: HTMLElement) => {
   const r = el.getBoundingClientRect();
@@ -67,7 +72,17 @@ const unwatchSlot = (el: HTMLElement) => {
 };
 
 const measure = async () => {
-  if (!mouse || !props.from || !slot.value || !content.value) return;
+  if (!mouse) {
+    if (!panel.value || !sectionEl.value) return;
+    const vw = Math.max(window.innerWidth, 1);
+    const bandWidth = props.from ? props.from.getBoundingClientRect().width : vw * 0.42;
+    touchInitialSideInset = Math.max(12, Math.round((vw - Math.max(bandWidth, vw * 0.56)) * 0.5));
+    touchRevealDist = Math.max(260, Math.round(window.innerHeight * 0.62));
+    last = Number.NaN;
+    return;
+  }
+
+  if (!props.from || !slot.value || !content.value) return;
   height.value = content.value.offsetHeight;
   await nextTick();
   fromBox = docRect(props.from);
@@ -87,10 +102,31 @@ const write = (scroll: number) => {
   content.value.style.transform = `translate3d(0, ${toBox.y - scroll}px, 0)`;
 };
 
+const writeTouch = (scroll: number) => {
+  if (!panel.value || !content.value) return;
+  const p = touchRevealDist > 0 ? Math.min(1, Math.max(0, scroll / touchRevealDist)) : 1;
+  const eased = 1 - Math.pow(1 - p, 3);
+  const side = Math.round(touchInitialSideInset * (1 - eased));
+  const topInset = Math.round(28 * (1 - eased));
+  if (side <= 0 && topInset <= 0) {
+    panel.value.style.clipPath = 'none';
+  } else {
+    panel.value.style.clipPath = `inset(${topInset}px ${side}px 0px ${side}px)`;
+  }
+  const lift = Math.round((1 - eased) * 24);
+  content.value.style.transform = lift > 0 ? `translate3d(0, ${lift}px, 0)` : '';
+};
+
 const onTick = () => {
   const scroll = getScrollY();
   if (scroll === last) return;
   last = scroll;
+
+  if (!mouse) {
+    writeTouch(scroll);
+    return;
+  }
+
   const p = toBox.y > 0 ? Math.min(1, Math.max(0, scroll / toBox.y)) : 0;
   box.x = fromBox.x + (toBox.x - fromBox.x) * p;
   box.y = fromBox.y + (toBox.y - fromBox.y) * p;
@@ -123,17 +159,19 @@ const onFonts = () => void measure();
 const onResize = () => {
   void measure();
   last = Number.NaN;
+  onTick();
 };
 
 onMounted(async () => {
-  if (!mouse) return;
   await nextTick();
   await measure();
   onTick();
   unTick = onWrite(onTick);
-  ro = new ResizeObserver(() => requestAnimationFrame(() => void measure()));
-  if (content.value) ro.observe(content.value);
-  if (props.from) watchSlot(props.from);
+  if (mouse) {
+    ro = new ResizeObserver(() => requestAnimationFrame(() => void measure()));
+    if (content.value) ro.observe(content.value);
+    if (props.from) watchSlot(props.from);
+  }
   document.fonts.addEventListener('loadingdone', onFonts);
   void document.fonts.ready.then(onFonts);
   window.addEventListener('resize', onResize);

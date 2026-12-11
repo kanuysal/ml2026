@@ -40,6 +40,7 @@ export interface CoutureProduct {
   line: CoutureLine;
   categories: string[];
   featured: boolean;
+  marqueeCategories?: string[];
   rank: number | null;
   hidden: boolean;
   title: LocalizedString;
@@ -73,6 +74,8 @@ export interface CategoryDefinition {
   order: number;
   label: LocalizedString;
   modestLabel?: LocalizedString;
+  classicProductId?: string;
+  modestProductId?: string;
 }
 
 export interface HomepagePopupConfig {

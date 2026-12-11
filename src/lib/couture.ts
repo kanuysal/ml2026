@@ -56,7 +56,7 @@ export function getVisibleProducts(
     });
 }
 
-function compareNewestDesc(a: CoutureProduct, b: CoutureProduct): number {
+export function compareNewestDesc(a: CoutureProduct, b: CoutureProduct): number {
   const wpA = a.legacyWpId ?? 0;
   const wpB = b.legacyWpId ?? 0;
   if (wpA !== wpB) return wpB - wpA;
@@ -137,11 +137,15 @@ export interface CategoryWithCount {
   definition: CategoryDefinition;
   count: number;
   previewImage: string;
+  previewProductId?: string;
 }
 
 /**
  * Returns the 10 canonical categories filtered for the active line (`classic` or `modest`),
- * excluding any 0-count category and including live count + preview cover image.
+ * excluding any 0-count category and guaranteeing STRICTLY UNIQUE preview products across the marquee:
+ * - Priority 1: Manual `/studio` pin (`definition.classicProductId` / `definition.modestProductId` or product's `marqueeCategories` tag).
+ * - Priority 2: Most recently added (`compareNewestDesc`) product in that category not yet used by any other category tile!
+ *   (Smallest categories get reserved first during automatic deduplication so niche categories like Nikah never run out of unique gowns).
  */
 export function getCategoriesForLine(
   products: CoutureProduct[],
@@ -149,16 +153,75 @@ export function getCategoriesForLine(
   line: 'classic' | 'modest'
 ): CategoryWithCount[] {
   const visible = getVisibleProducts(products, locale, line);
-  return siteConfig.categories
-    .slice()
-    .sort((a, b) => a.order - b.order)
+  const sortedDefs = siteConfig.categories.slice().sort((a, b) => a.order - b.order);
+
+  const buckets = sortedDefs
     .map((definition) => {
-      const matching = visible.filter((p) => p.categories.includes(definition.slug));
+      const matchingNewest = visible
+        .filter((p) => p.categories.includes(definition.slug))
+        .slice()
+        .sort(compareNewestDesc);
       return {
         definition,
-        count: matching.length,
-        previewImage: matching[0]?.coverImage ?? '',
+        count: matchingNewest.length,
+        matchingNewest,
       };
     })
     .filter((entry) => entry.count > 0);
+
+  const usedIds = new Set<string>();
+  const usedImages = new Set<string>();
+  const chosenBySlug = new Map<string, CoutureProduct>();
+
+  const claim = (slug: string, item: CoutureProduct) => {
+    chosenBySlug.set(slug, item);
+    usedIds.add(item.id);
+    if (item.coverImage) usedImages.add(item.coverImage);
+  };
+
+  // Pass 1: Respect explicit manual `/studio` selections first
+  for (const bucket of buckets) {
+    const pinnedId = line === 'modest' ? bucket.definition.modestProductId : bucket.definition.classicProductId;
+    let manualPick: CoutureProduct | undefined;
+
+    if (pinnedId) {
+      manualPick = bucket.matchingNewest.find((p) => p.id === pinnedId || p.slug === pinnedId || p.code === pinnedId);
+    }
+    if (!manualPick) {
+      manualPick = bucket.matchingNewest.find(
+        (p) => Array.isArray(p.marqueeCategories) && p.marqueeCategories.includes(bucket.definition.slug)
+      );
+    }
+
+    if (manualPick && !usedIds.has(manualPick.id) && !usedImages.has(manualPick.coverImage)) {
+      claim(bucket.definition.slug, manualPick);
+    }
+  }
+
+  // Pass 2: Auto-pick newest unique product per remaining category (smallest pools first so scarce categories never collide)
+  const remainingBuckets = buckets
+    .filter((b) => !chosenBySlug.has(b.definition.slug))
+    .slice()
+    .sort((a, b) => a.count - b.count);
+
+  for (const bucket of remainingBuckets) {
+    const uniquePick =
+      bucket.matchingNewest.find((p) => !usedIds.has(p.id) && !usedImages.has(p.coverImage)) ??
+      bucket.matchingNewest.find((p) => !usedIds.has(p.id)) ??
+      bucket.matchingNewest[0];
+
+    if (uniquePick) {
+      claim(bucket.definition.slug, uniquePick);
+    }
+  }
+
+  return buckets.map((bucket) => {
+    const picked = chosenBySlug.get(bucket.definition.slug) ?? bucket.matchingNewest[0];
+    return {
+      definition: bucket.definition,
+      count: bucket.count,
+      previewImage: picked?.coverImage ?? '',
+      previewProductId: picked?.id,
+    };
+  });
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type DragEvent, type SyntheticEvent } from 'react';
 import { translateCoutureTerm, translateFabricList } from '../../i18n/couture-taxonomy';
 import { BRAND_LOGO_PATH, BRAND_LOGO_VIEWBOX } from '../../lib/brand-logo';
-import { getSphereThumbPath, isValidRunwayUrl } from '../../lib/couture';
+import { compareNewestDesc, isValidRunwayUrl, matchesCoutureLine } from '../../lib/couture';
 import {
   aggregateAttributePools,
   computeNextModelCode,
@@ -9,7 +9,13 @@ import {
   optimizeCoutureImage,
   slugifyTr,
 } from '../../lib/studio-helpers';
-import type { CoutureLine, CoutureProduct, HomepagePopupConfig, SiteConfig } from '../../types/couture';
+import type {
+  CategoryDefinition,
+  CoutureLine,
+  CoutureProduct,
+  HomepagePopupConfig,
+  SiteConfig,
+} from '../../types/couture';
 
 const SESSION_KEY = 'ml_studio_pin';
 const DRAFT_KEY = 'ml_studio_draft_v1';
@@ -17,6 +23,51 @@ const DRAFT_KEY = 'ml_studio_draft_v1';
 interface SavedDraftEnvelope {
   updatedAt: string;
   product: CoutureProduct;
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Görsel okunamadı'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function buildThumbDataUrlFromImageUrl(imageUrl: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const targetW = 480;
+      const targetH = 640;
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d', { colorSpace: 'srgb' }) || canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('Canvas oluşturulamadı'));
+        return;
+      }
+      const imgRatio = img.width / Math.max(img.height, 1);
+      const boxRatio = targetW / targetH;
+      let sx = 0;
+      let sy = 0;
+      let sw = img.width;
+      let sh = img.height;
+      if (imgRatio > boxRatio) {
+        sw = img.height * boxRatio;
+        sx = (img.width - sw) * 0.5;
+      } else {
+        sh = img.width / boxRatio;
+        sy = 0;
+      }
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+      resolve(canvas.toDataURL('image/webp', 0.84));
+    };
+    img.onerror = () => reject(new Error('Kapak görseli yüklenemedi'));
+    img.src = imageUrl;
+  });
 }
 
 export function StudioApp() {
@@ -35,26 +86,31 @@ export function StudioApp() {
   const [collection, setCollection] = useState<CoutureProduct[]>([]);
   const [config, setConfig] = useState<SiteConfig | null>(null);
   const [mediaFiles, setMediaFiles] = useState<string[]>([]);
+  const [thumbFiles, setThumbFiles] = useState<string[]>([]);
 
-  const [tab, setTab] = useState<'collection' | 'popup'>('collection');
+  const [tab, setTab] = useState<'collection' | 'marquee' | 'popup'>('collection');
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterLine, setFilterLine] = useState<'all' | CoutureLine>('all');
   const [filterStatus, setFilterStatus] = useState<'all' | 'published' | 'hidden' | 'featured'>('all');
 
   const [editing, setEditing] = useState<CoutureProduct | null>(null);
+  const [previewLightboxUrl, setPreviewLightboxUrl] = useState<string | null>(null);
   const [recoveryDraft, setRecoveryDraft] = useState<SavedDraftEnvelope | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CoutureProduct | null>(null);
   const [showMediaPicker, setShowMediaPicker] = useState(false);
   const [showPopupMediaPicker, setShowPopupMediaPicker] = useState(false);
   const [mediaQuery, setMediaQuery] = useState('');
+  const [mediaLimit, setMediaLimit] = useState(48);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [uploadingPopupMedia, setUploadingPopupMedia] = useState(false);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
 
   // Quick add attribute & swatch inputs
   const [keywordInput, setKeywordInput] = useState('');
-  const [newAttrGroup, setNewAttrGroup] = useState<'silhouettes' | 'fabrics' | 'necklines' | 'sleeves' | 'trains' | 'seasons' | 'sizes'>('fabrics');
+  const [newAttrGroup, setNewAttrGroup] = useState<
+    'silhouettes' | 'fabrics' | 'necklines' | 'sleeves' | 'trains' | 'seasons' | 'sizes'
+  >('fabrics');
   const [newAttrValue, setNewAttrValue] = useState('');
   const [newColorName, setNewColorName] = useState('');
   const [newColorHex, setNewColorHex] = useState('#C5A880');
@@ -121,15 +177,33 @@ export function StudioApp() {
         collection?: CoutureProduct[];
         config?: SiteConfig;
         mediaFiles?: string[];
+        thumbFiles?: string[];
         error?: string;
       };
       if (!res.ok || !data.ok) {
         throw new Error(data.error || 'Yükleme hatası');
       }
+      const loadedCol = data.collection || [];
       setMode(data.mode || 'local');
-      setCollection(data.collection || []);
+      setCollection(loadedCol);
       setConfig(data.config || null);
-      setMediaFiles(data.mediaFiles || []);
+
+      // Merge directory files with every image referenced in collection so 100% of memory is selectable
+      const mergedMedia = new Set<string>(data.mediaFiles || []);
+      for (const item of loadedCol) {
+        if (item.coverImage?.startsWith('/uploads/couture/')) {
+          const f = item.coverImage.split('/').pop();
+          if (f) mergedMedia.add(f);
+        }
+        for (const g of item.gallery || []) {
+          if (g?.startsWith('/uploads/couture/')) {
+            const f = g.split('/').pop();
+            if (f) mergedMedia.add(f);
+          }
+        }
+      }
+      setMediaFiles(Array.from(mergedMedia).sort());
+      setThumbFiles(data.thumbFiles || []);
       setUnlocked(true);
       setAuthError('');
     } catch (err) {
@@ -142,6 +216,65 @@ export function StudioApp() {
   useEffect(() => {
     if (pin) void fetchState(pin);
   }, [pin, fetchState]);
+
+  // Set of filenames guaranteed to exist in `/uploads/couture/thumbs/`
+  const thumbSet = useMemo(() => new Set(thumbFiles), [thumbFiles]);
+
+  /**
+   * Smart preview resolver: uses lightweight 480x640 thumb ONLY when it exists in `thumbs/`,
+   * otherwise loads the real `/uploads/couture/` WebP directly so ZERO gallery/library images break!
+   */
+  const resolvePreviewSrc = useCallback(
+    (url: string): string => {
+      if (!url) return '';
+      if (!url.startsWith('/uploads/couture/')) return url;
+      const fname = url.split('/').pop() || '';
+      if (fname && thumbSet.has(fname)) {
+        return `/uploads/couture/thumbs/${fname}`;
+      }
+      return url;
+    },
+    [thumbSet]
+  );
+
+  // Map every media filename to the gown(s) currently using it so Media Library is searchable by Model Title, Code, or Category!
+  const mediaMetaMap = useMemo(() => {
+    const map = new Map<string, { label: string; searchBlob: string }>();
+    for (const p of collection) {
+      const title = p.title.tr || p.title.en || p.code;
+      const catStr = p.categories.join(' ');
+      const allUrls = [p.coverImage, ...(p.gallery || [])];
+      for (const u of allUrls) {
+        if (!u?.startsWith('/uploads/couture/')) continue;
+        const fname = u.split('/').pop();
+        if (!fname) continue;
+        const prev = map.get(fname);
+        if (!prev) {
+          map.set(fname, {
+            label: title,
+            searchBlob: `${fname} ${title} ${p.code} ${catStr}`.toLowerCase(),
+          });
+        } else if (!prev.searchBlob.includes(title.toLowerCase())) {
+          map.set(fname, {
+            label: `${prev.label}, ${title}`,
+            searchBlob: `${prev.searchBlob} ${title} ${p.code} ${catStr}`.toLowerCase(),
+          });
+        }
+      }
+    }
+    return map;
+  }, [collection]);
+
+  const filteredLibraryFiles = useMemo(() => {
+    const q = mediaQuery.trim().toLowerCase();
+    if (!q) return mediaFiles;
+    const tokens = q.split(/\s+/).filter(Boolean);
+    return mediaFiles.filter((fname) => {
+      const meta = mediaMetaMap.get(fname);
+      const hay = meta ? meta.searchBlob : fname.toLowerCase();
+      return tokens.every((t) => hay.includes(t));
+    });
+  }, [mediaFiles, mediaQuery, mediaMetaMap]);
 
   const handleUnlock = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -184,14 +317,17 @@ export function StudioApp() {
     }
   };
 
-  const persistConfig = async (nextCfg: SiteConfig): Promise<boolean> => {
+  const persistConfig = async (nextCfg: SiteConfig, customMsg?: string): Promise<boolean> => {
     setSaving(true);
     setConfig(nextCfg);
     try {
       const res = await fetch('/api/studio/save-config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Studio-Pin': pin },
-        body: JSON.stringify({ config: nextCfg, message: 'chore(studio): update site config & pools' }),
+        body: JSON.stringify({
+          config: nextCfg,
+          message: customMsg || 'chore(studio): update site config & marquee pins',
+        }),
       });
       const json = (await res.json()) as { ok: boolean; error?: string };
       if (!res.ok || !json.ok) throw new Error(json.error || 'Kayıt başarısız');
@@ -202,6 +338,36 @@ export function StudioApp() {
       return false;
     } finally {
       setSaving(false);
+    }
+  };
+
+  /**
+   * Ensures that if the user promotes a non-cover gallery image (e.g. `-03.webp`) to Cover (`coverImage`),
+   * its `480x640` sphere thumbnail exists in `/uploads/couture/thumbs/`!
+   */
+  const ensureCoverThumbnailExists = async (coverUrl: string): Promise<void> => {
+    if (!coverUrl || !coverUrl.startsWith('/uploads/couture/')) return;
+    const fileName = coverUrl.split('/').pop();
+    if (!fileName || thumbSet.has(fileName)) return;
+
+    try {
+      const origRes = await fetch(coverUrl);
+      if (!origRes.ok) return;
+      const origBlob = await origRes.blob();
+      const [fullBase64, thumbBase64] = await Promise.all([
+        blobToDataUrl(origBlob),
+        buildThumbDataUrlFromImageUrl(coverUrl),
+      ]);
+      const upRes = await fetch('/api/studio/upload-media', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Studio-Pin': pin },
+        body: JSON.stringify({ fileName, fullBase64, thumbBase64 }),
+      });
+      if (upRes.ok) {
+        setThumbFiles((prev) => Array.from(new Set([...prev, fileName])).sort());
+      }
+    } catch {
+      // non-fatal; UI still falls back to full image cleanly
     }
   };
 
@@ -229,7 +395,138 @@ export function StudioApp() {
     });
   }, [collection, search, filterCategory, filterLine, filterStatus]);
 
-  const categoriesList = useMemo(() => config?.categories ?? [], [config]);
+  const categoriesList = useMemo(
+    () => (config?.categories ?? []).slice().sort((a, b) => a.order - b.order),
+    [config]
+  );
+
+  // Live Category Marquee Simulation (mirrors `getCategoriesForLine` deduplication for Tab 02 live preview)
+  const marqueePreviewByLine = useMemo(() => {
+    const computeForLine = (line: 'classic' | 'modest') => {
+      const visible = collection.filter((p) => !p.hidden && matchesCoutureLine(p, line));
+      const buckets = categoriesList.map((def) => {
+        const matchingNewest = visible
+          .filter((p) => p.categories.includes(def.slug))
+          .slice()
+          .sort(compareNewestDesc);
+        return { def, matchingNewest };
+      });
+
+      const usedIds = new Set<string>();
+      const usedImages = new Set<string>();
+      const chosen = new Map<string, { product: CoutureProduct | null; isManual: boolean }>();
+
+      for (const b of buckets) {
+        const pinnedId = line === 'modest' ? b.def.modestProductId : b.def.classicProductId;
+        if (pinnedId) {
+          const found = b.matchingNewest.find(
+            (p) => p.id === pinnedId || p.slug === pinnedId || p.code === pinnedId
+          );
+          if (found) {
+            chosen.set(b.def.slug, { product: found, isManual: true });
+            usedIds.add(found.id);
+            if (found.coverImage) usedImages.add(found.coverImage);
+          }
+        }
+      }
+
+      const remaining = buckets
+        .filter((b) => !chosen.has(b.def.slug) && b.matchingNewest.length > 0)
+        .slice()
+        .sort((a, b) => a.matchingNewest.length - b.matchingNewest.length);
+
+      for (const b of remaining) {
+        const pick =
+          b.matchingNewest.find((p) => !usedIds.has(p.id) && !usedImages.has(p.coverImage)) ??
+          b.matchingNewest.find((p) => !usedIds.has(p.id)) ??
+          b.matchingNewest[0] ??
+          null;
+        if (pick) {
+          chosen.set(b.def.slug, { product: pick, isManual: false });
+          usedIds.add(pick.id);
+          if (pick.coverImage) usedImages.add(pick.coverImage);
+        }
+      }
+
+      return { buckets, chosen };
+    };
+
+    return {
+      classic: computeForLine('classic'),
+      modest: computeForLine('modest'),
+    };
+  }, [collection, categoriesList]);
+
+  const updateCategoryMarqueePin = (
+    catSlug: string,
+    line: 'classic' | 'modest',
+    productId: string
+  ) => {
+    if (!config) return;
+    const nextCats: CategoryDefinition[] = config.categories.map((cat) => {
+      if (cat.slug !== catSlug) return cat;
+      if (line === 'modest') {
+        return { ...cat, modestProductId: productId || undefined };
+      }
+      return { ...cat, classicProductId: productId || undefined };
+    });
+    setConfig({ ...config, categories: nextCats });
+  };
+
+  // Unified ordered gallery helper for currently edited product (#01 is always coverImage)
+  const editingImages = useMemo(() => {
+    if (!editing) return [];
+    return Array.from(new Set([editing.coverImage, ...(editing.gallery || [])].filter(Boolean)));
+  }, [editing]);
+
+  const setEditingImages = (orderedUrls: string[]) => {
+    if (!editing) return;
+    const clean = Array.from(new Set(orderedUrls.filter(Boolean)));
+    setEditing({
+      ...editing,
+      coverImage: clean[0] ?? '',
+      gallery: clean,
+    });
+  };
+
+  const promoteToCover = (url: string) => {
+    if (!editing) return;
+    const rest = editingImages.filter((u) => u !== url);
+    setEditingImages([url, ...rest]);
+    notify('★ Ana kapak görseli güncellendi');
+  };
+
+  const removeImageFromProduct = (url: string) => {
+    if (!editing) return;
+    const remaining = editingImages.filter((u) => u !== url);
+    setEditingImages(remaining);
+  };
+
+  const toggleImageFromLibrary = (url: string, makeCover = false) => {
+    if (!editing) return;
+    if (makeCover) {
+      const rest = editingImages.filter((u) => u !== url);
+      setEditingImages([url, ...rest]);
+      notify('★ Kütüphaneden ana görsel olarak atandı');
+      return;
+    }
+    if (editingImages.includes(url)) {
+      removeImageFromProduct(url);
+    } else {
+      setEditingImages([...editingImages, url]);
+    }
+  };
+
+  const moveGalleryImage = (url: string, dir: -1 | 1) => {
+    if (!editing) return;
+    const idx = editingImages.indexOf(url);
+    const nextIdx = idx + dir;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= editingImages.length) return;
+    const reordered = [...editingImages];
+    const [moved] = reordered.splice(idx, 1);
+    reordered.splice(nextIdx, 0, moved!);
+    setEditingImages(reordered);
+  };
 
   const startNewGown = () => {
     const nextCode = computeNextModelCode(collection);
@@ -256,7 +553,7 @@ export function StudioApp() {
         colors: ['Fildişi / Ivory'],
       },
       keywords: ['gelinlik'],
-      coverImage: collection[0]?.coverImage || '/uploads/couture/leona-01.webp',
+      coverImage: '',
       gallery: [],
       videoUrl: null,
       whatsappPhone: '905421131641',
@@ -322,9 +619,8 @@ export function StudioApp() {
 
     setUploadingMedia(true);
     try {
-      const nextGallery = [...editing.gallery];
-      let nextCover = editing.coverImage;
-      let seq = nextGallery.length + 1;
+      const currentOrdered = [...editingImages];
+      let seq = currentOrdered.length + 1;
       const uploadedNames: string[] = [];
       const titleBasis = editing.title.tr?.trim() || editing.slug || 'couture';
 
@@ -335,19 +631,23 @@ export function StudioApp() {
           headers: { 'Content-Type': 'application/json', 'X-Studio-Pin': pin },
           body: JSON.stringify(optimized),
         });
-        const data = (await res.json()) as { ok: boolean; fileName?: string; url?: string; error?: string };
+        const data = (await res.json()) as {
+          ok: boolean;
+          fileName?: string;
+          url?: string;
+          error?: string;
+        };
         if (!res.ok || !data.ok || !data.url) {
           throw new Error(data.error || 'Görsel yüklenemedi');
         }
-        uploadedNames.push(data.fileName || optimized.fileName);
-        nextGallery.push(data.url);
-        if (!nextCover || nextCover === collection[0]?.coverImage) {
-          nextCover = data.url;
-        }
+        const savedName = data.fileName || optimized.fileName;
+        uploadedNames.push(savedName);
+        currentOrdered.push(data.url);
       }
 
       setMediaFiles((prev) => Array.from(new Set([...uploadedNames, ...prev])).sort());
-      setEditing({ ...editing, coverImage: nextCover, gallery: nextGallery });
+      setThumbFiles((prev) => Array.from(new Set([...uploadedNames, ...prev])).sort());
+      setEditingImages(currentOrdered);
       notify(`✓ ${uploadedNames.length} WebP (+480x640 thumb) yüklendi`);
     } catch (err) {
       notify(`Hata: ${err instanceof Error ? err.message : 'Yükleme hatası'}`);
@@ -376,12 +676,18 @@ export function StudioApp() {
         headers: { 'Content-Type': 'application/json', 'X-Studio-Pin': pin },
         body: JSON.stringify(optimized),
       });
-      const data = (await res.json()) as { ok: boolean; fileName?: string; url?: string; error?: string };
+      const data = (await res.json()) as {
+        ok: boolean;
+        fileName?: string;
+        url?: string;
+        error?: string;
+      };
       if (!res.ok || !data.ok || !data.url) {
         throw new Error(data.error || 'Popup görseli yüklenemedi');
       }
       const fname = data.fileName || optimized.fileName;
       setMediaFiles((prev) => Array.from(new Set([fname, ...prev])).sort());
+      setThumbFiles((prev) => Array.from(new Set([fname, ...prev])).sort());
       updatePopupField('imageUrl', data.url);
       notify('✓ Popup görseli optimize edildi ve yüklendi');
     } catch (err) {
@@ -391,35 +697,34 @@ export function StudioApp() {
     }
   };
 
-  const moveGalleryImage = (url: string, dir: -1 | 1) => {
-    if (!editing) return;
-    const unique = Array.from(new Set([editing.coverImage, ...editing.gallery].filter(Boolean)));
-    const idx = unique.indexOf(url);
-    const nextIdx = idx + dir;
-    if (idx < 0 || nextIdx < 0 || nextIdx >= unique.length) return;
-    const reordered = [...unique];
-    const [moved] = reordered.splice(idx, 1);
-    reordered.splice(nextIdx, 0, moved!);
-    setEditing({ ...editing, gallery: reordered });
-  };
-
   const saveEditingProduct = async () => {
     if (!editing) return;
+    if (editingImages.length === 0) {
+      notify('Lütfen en az 1 ürün görseli yükleyin veya Kütüphaneden seçin.');
+      return;
+    }
+
+    const cover = editingImages[0]!;
+    await ensureCoverThumbnailExists(cover);
+
     const kw = Array.from(
-      new Set([
-        ...(editing.keywords || []),
-        ...editing.categories,
-        editing.specs.silhouette || '',
-        ...(editing.specs.fabric ? editing.specs.fabric.split(',').map((s) => s.trim()) : []),
-        ...(editing.specs.colors || []),
-        ...(editing.specs.sizes || []),
-      ].filter(Boolean))
+      new Set(
+        [
+          ...(editing.keywords || []),
+          ...editing.categories,
+          editing.specs.silhouette || '',
+          ...(editing.specs.fabric ? editing.specs.fabric.split(',').map((s) => s.trim()) : []),
+          ...(editing.specs.colors || []),
+          ...(editing.specs.sizes || []),
+        ].filter(Boolean)
+      )
     );
 
     const normalized: CoutureProduct = {
       ...editing,
       slug: editing.slug.trim() || slugifyTr(`${editing.title.tr}-${editing.code}`),
-      gallery: editing.gallery.length > 0 ? editing.gallery : [editing.coverImage],
+      coverImage: cover,
+      gallery: editingImages,
       keywords: kw,
       specs: {
         ...editing.specs,
@@ -454,8 +759,14 @@ export function StudioApp() {
       if (newAttrGroup === 'silhouettes') {
         setEditing({ ...editing, specs: { ...editing.specs, silhouette: val } });
       } else if (newAttrGroup === 'fabrics') {
-        const prev = (editing.specs.fabric || '').split(',').map((s) => s.trim()).filter(Boolean);
-        setEditing({ ...editing, specs: { ...editing.specs, fabric: Array.from(new Set([...prev, val])).join(', ') } });
+        const prev = (editing.specs.fabric || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        setEditing({
+          ...editing,
+          specs: { ...editing.specs, fabric: Array.from(new Set([...prev, val])).join(', ') },
+        });
       } else if (newAttrGroup === 'necklines') {
         setEditing({ ...editing, specs: { ...editing.specs, neckline: val } });
       } else if (newAttrGroup === 'sleeves') {
@@ -466,7 +777,10 @@ export function StudioApp() {
         setEditing({ ...editing, specs: { ...editing.specs, season: val } });
       } else if (newAttrGroup === 'sizes') {
         const prev = editing.specs.sizes || [];
-        setEditing({ ...editing, specs: { ...editing.specs, sizes: Array.from(new Set([...prev, val])) } });
+        setEditing({
+          ...editing,
+          specs: { ...editing.specs, sizes: Array.from(new Set([...prev, val])) },
+        });
       }
     }
     setNewAttrValue('');
@@ -491,7 +805,10 @@ export function StudioApp() {
     await persistConfig(nextCfg);
     if (editing) {
       const prev = editing.specs.colors || [];
-      setEditing({ ...editing, specs: { ...editing.specs, colors: Array.from(new Set([...prev, name])) } });
+      setEditing({
+        ...editing,
+        specs: { ...editing.specs, colors: Array.from(new Set([...prev, name])) },
+      });
     }
     setNewColorName('');
   };
@@ -515,7 +832,10 @@ export function StudioApp() {
     const orphans = findOrphanMediaFiles(target, remaining);
     setDeleteTarget(null);
 
-    const saved = await persistCollection(remaining, `chore(studio): delete ${target.code} ${target.slug}`);
+    const saved = await persistCollection(
+      remaining,
+      `chore(studio): delete ${target.code} ${target.slug}`
+    );
     if (saved && orphans.length > 0) {
       try {
         const res = await fetch('/api/studio/delete-media', {
@@ -527,6 +847,7 @@ export function StudioApp() {
         if (res.ok && data.ok) {
           const deletedSet = new Set(data.deleted || []);
           setMediaFiles((prev) => prev.filter((f) => !deletedSet.has(f)));
+          setThumbFiles((prev) => prev.filter((f) => !deletedSet.has(f)));
           notify(`✓ ${target.code} silindi (+${deletedSet.size} yetim görsel temizlendi)`);
         }
       } catch {
@@ -535,7 +856,10 @@ export function StudioApp() {
     }
   };
 
-  const updatePopupField = <K extends keyof HomepagePopupConfig>(key: K, val: HomepagePopupConfig[K]) => {
+  const updatePopupField = <K extends keyof HomepagePopupConfig>(
+    key: K,
+    val: HomepagePopupConfig[K]
+  ) => {
     if (!config) return;
     setConfig({
       ...config,
@@ -550,7 +874,11 @@ export function StudioApp() {
     if (!deleteTarget) return { orphans: 0, preserved: 0 };
     const remaining = collection.filter((p) => p.id !== deleteTarget.id);
     const totalUnique = Array.from(
-      new Set([deleteTarget.coverImage, ...deleteTarget.gallery].filter((u) => u?.startsWith('/uploads/couture/')))
+      new Set(
+        [deleteTarget.coverImage, ...deleteTarget.gallery].filter((u) =>
+          u?.startsWith('/uploads/couture/')
+        )
+      )
     ).length;
     const orphans = findOrphanMediaFiles(deleteTarget, remaining).length;
     return { orphans, preserved: Math.max(0, totalUnique - orphans) };
@@ -559,7 +887,10 @@ export function StudioApp() {
   // --- PIN GATE ---
   if (!unlocked) {
     return (
-      <div lang="tr" className="min-h-dvh flex flex-col items-center justify-center bg-[#FAF8F5] text-[#0D0D0D] p-6">
+      <div
+        lang="tr"
+        className="min-h-dvh flex flex-col items-center justify-center bg-[#FAF8F5] text-[#0D0D0D] p-6"
+      >
         <div className="w-full max-w-sm border border-[#0D0D0D] bg-[#FFFFFF] p-8">
           <div className="flex items-center justify-center gap-2.5 mb-6">
             <svg viewBox={BRAND_LOGO_VIEWBOX} fill="currentColor" className="w-7 h-9">
@@ -584,9 +915,7 @@ export function StudioApp() {
               className="w-full border border-[#0D0D0D] bg-[#FAF8F5] px-4 py-3 text-center font-mono text-lg tracking-[0.35em] outline-none"
               autoFocus
             />
-            {authError && (
-              <p className="font-mono text-xs text-red-700 text-center">{authError}</p>
-            )}
+            {authError && <p className="font-mono text-xs text-red-700 text-center">{authError}</p>}
             <button
               type="submit"
               disabled={loading}
@@ -644,12 +973,12 @@ export function StudioApp() {
           </div>
         </div>
 
-        {/* TWO-TAB SWITCHER */}
-        <div className="mx-auto max-w-6xl px-4 grid grid-cols-2 border-t border-[rgba(13,13,13,0.12)]">
+        {/* THREE-TAB SWITCHER */}
+        <div className="mx-auto max-w-6xl px-4 grid grid-cols-1 sm:grid-cols-3 border-t border-[rgba(13,13,13,0.12)]">
           <button
             type="button"
             onClick={() => setTab('collection')}
-            className={`cursor-pointer py-3 font-mono text-[11px] tracking-[0.16em] uppercase border-r border-[rgba(13,13,13,0.12)] ${
+            className={`cursor-pointer py-3 px-2 font-mono text-[10px] sm:text-[11px] tracking-[0.14em] uppercase border-b sm:border-b-0 sm:border-r border-[rgba(13,13,13,0.12)] ${
               tab === 'collection' ? 'bg-[#0D0D0D] text-[#FAF8F5]' : 'hover:bg-[#F3EFEA]'
             }`}
           >
@@ -657,12 +986,21 @@ export function StudioApp() {
           </button>
           <button
             type="button"
+            onClick={() => setTab('marquee')}
+            className={`cursor-pointer py-3 px-2 font-mono text-[10px] sm:text-[11px] tracking-[0.14em] uppercase border-b sm:border-b-0 sm:border-r border-[rgba(13,13,13,0.12)] ${
+              tab === 'marquee' ? 'bg-[#0D0D0D] text-[#FAF8F5]' : 'hover:bg-[#F3EFEA]'
+            }`}
+          >
+            [ 02 // KATEGORİ MARQUEE ({categoriesList.length}) ]
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('popup')}
-            className={`cursor-pointer py-3 font-mono text-[11px] tracking-[0.16em] uppercase ${
+            className={`cursor-pointer py-3 px-2 font-mono text-[10px] sm:text-[11px] tracking-[0.14em] uppercase ${
               tab === 'popup' ? 'bg-[#0D0D0D] text-[#FAF8F5]' : 'hover:bg-[#F3EFEA]'
             }`}
           >
-            [ 02 // HOMEPAGE POPUP & AYARLAR ]
+            [ 03 // POPUP & AYARLAR ]
           </button>
         </div>
       </header>
@@ -712,7 +1050,9 @@ export function StudioApp() {
 
           <div className="border border-[#C5A880] bg-[#F3EFEA] p-3.5 flex flex-wrap items-center justify-between gap-3">
             <p className="font-mono text-[11px] leading-relaxed">
-              <strong>AKILLI 4-SLOT VİTRİN KURALI:</strong> ★ Vitrin pini 4’ün altındaysa anasayfa seçilen hat (Klasik / Tesettür) için otomatik olarak en yeni <strong>2 Gelinlik + 1 Nişanlık + 1 Kınalık</strong> gösterir.
+              <strong>AKILLI 4-SLOT VİTRİN KURALI:</strong> ★ Vitrin pini 4’ün altındaysa anasayfa
+              seçilen hat (Klasik / Tesettür) için otomatik olarak en yeni{' '}
+              <strong>2 Gelinlik + 1 Nişanlık + 1 Kınalık</strong> gösterir.
             </p>
             <button
               type="button"
@@ -774,7 +1114,7 @@ export function StudioApp() {
 
           {/* COMPACT SINGLE-HANDED CARDS */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredProducts.slice(0, 60).map((item) => (
+            {filteredProducts.slice(0, 80).map((item) => (
               <article
                 key={item.id}
                 className={`border p-3 flex gap-3.5 ${
@@ -784,17 +1124,28 @@ export function StudioApp() {
                 }`}
               >
                 <img
-                  src={getSphereThumbPath(item.coverImage)}
+                  src={resolvePreviewSrc(item.coverImage)}
+                  onError={(e) => {
+                    if (e.currentTarget.src !== item.coverImage && item.coverImage) {
+                      e.currentTarget.src = item.coverImage;
+                    }
+                  }}
                   alt={item.title.tr}
                   loading="lazy"
-                  className="w-24 aspect-[3/4] object-cover object-top border border-[rgba(13,13,13,0.12)] shrink-0"
+                  className="w-24 aspect-[3/4] object-cover object-top border border-[rgba(13,13,13,0.12)] shrink-0 bg-[#F3EFEA]"
                 />
                 <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
                   <div>
                     <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                      <span className="font-bold">{item.code}</span>
+                      <span className="font-bold opacity-75">
+                        {item.code} · {Math.max(1, item.gallery?.length || 1)} FOTO
+                      </span>
                       <span className="uppercase opacity-65">
-                        {item.line === 'modest' ? 'TESETTÜR' : item.line === 'both' ? 'HER İKİSİ' : 'KLASİK'}
+                        {item.line === 'modest'
+                          ? 'TESETTÜR'
+                          : item.line === 'both'
+                            ? 'HER İKİSİ'
+                            : 'KLASİK'}
                       </span>
                     </div>
                     <h3 className="font-serif text-xl truncate mt-0.5">{item.title.tr}</h3>
@@ -888,6 +1239,172 @@ export function StudioApp() {
         </main>
       )}
 
+      {/* TAB 02: MANUAL + AUTO-UNIQUE CATEGORY MARQUEE CURATION */}
+      {tab === 'marquee' && config && (
+        <main className="mx-auto max-w-6xl px-4 py-6 space-y-5">
+          <div className="border border-[#C5A880] bg-[#F3EFEA] p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <p className="font-mono text-[11px] font-bold uppercase">
+                ANASAYFA KATEGORİ MARQUEE KÜRASYONU (TEKRARSIZ & MANUEL SEÇİMLİ)
+              </p>
+              <p className="font-mono text-[11px] opacity-80 leading-relaxed">
+                Her kategori için <strong>Klasik</strong> ve <strong>Tesettür</strong> şeridinde
+                görünecek kapak elbisesini ayrı ayrı seçebilirsiniz.{' '}
+                <strong>Otomatik</strong> bırakılan kategorilerde sistem en son yüklenen ürünü seçer
+                ve ortak kategorili aynı elbiseyi şeritte asla iki kez tekrarlamaz.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() =>
+                void persistConfig(config, 'chore(studio): update category marquee selections')
+              }
+              className="cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] px-5 py-3 font-mono text-xs tracking-[0.16em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D]"
+            >
+              {saving ? 'KAYDEDİLİYOR...' : 'MARQUEE SEÇİMLERİNİ KAYDET ✓'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4">
+            {categoriesList.map((cat) => {
+              const classicBucket = marqueePreviewByLine.classic.buckets.find(
+                (b) => b.def.slug === cat.slug
+              );
+              const modestBucket = marqueePreviewByLine.modest.buckets.find(
+                (b) => b.def.slug === cat.slug
+              );
+              const classicPick = marqueePreviewByLine.classic.chosen.get(cat.slug);
+              const modestPick = marqueePreviewByLine.modest.chosen.get(cat.slug);
+
+              return (
+                <div
+                  key={cat.slug}
+                  className="border border-[#0D0D0D] bg-white p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center"
+                >
+                  <div className="lg:col-span-3 border-b lg:border-b-0 lg:border-r border-[rgba(13,13,13,0.12)] pb-3 lg:pb-0 lg:pr-4">
+                    <p className="font-mono text-[10px] tracking-[0.18em] text-[#C5A880] uppercase">
+                      {String(cat.order).padStart(2, '0')} // {cat.slug}
+                    </p>
+                    <h3 className="font-serif text-2xl mt-0.5">{cat.label.tr}</h3>
+                    <p className="font-mono text-[10px] opacity-60 mt-1">
+                      KLASİK: {classicBucket?.matchingNewest.length ?? 0} · TESETTÜR:{' '}
+                      {modestBucket?.matchingNewest.length ?? 0}
+                    </p>
+                  </div>
+
+                  {/* CLASSIC LINE PICKER */}
+                  <div className="lg:col-span-4 flex items-center gap-3">
+                    {classicPick?.product ? (
+                      <img
+                        src={resolvePreviewSrc(classicPick.product.coverImage)}
+                        onError={(e) => {
+                          if (classicPick.product?.coverImage) {
+                            e.currentTarget.src = classicPick.product.coverImage;
+                          }
+                        }}
+                        alt={classicPick.product.title.tr}
+                        className="w-16 aspect-[3/4] object-cover object-top border border-[rgba(13,13,13,0.16)] shrink-0 bg-[#F3EFEA]"
+                      />
+                    ) : (
+                      <div className="w-16 aspect-[3/4] border border-dashed border-[rgba(13,13,13,0.2)] flex items-center justify-center font-mono text-[9px] opacity-40 shrink-0">
+                        YOK
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-center justify-between gap-1 font-mono text-[10px]">
+                        <span className="uppercase font-bold">KLASİK HAT</span>
+                        <span
+                          className={`px-1.5 py-0.5 text-[9px] uppercase ${
+                            classicPick?.isManual
+                              ? 'bg-[#C5A880] text-[#0D0D0D]'
+                              : 'bg-[#F3EFEA] text-[#0D0D0D]/70'
+                          }`}
+                        >
+                          {classicPick?.isManual ? '★ MANUEL' : '✦ OTO TEKİL'}
+                        </span>
+                      </div>
+                      <select
+                        value={cat.classicProductId || ''}
+                        onChange={(e) =>
+                          updateCategoryMarqueePin(cat.slug, 'classic', e.target.value)
+                        }
+                        className="w-full border border-[#0D0D0D] bg-[#FAF8F5] px-2.5 py-2 font-mono text-xs"
+                      >
+                        <option value="">✦ Otomatik (Son Yüklenen Tekil)</option>
+                        {(classicBucket?.matchingNewest ?? []).map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.title.tr} ({p.code})
+                          </option>
+                        ))}
+                      </select>
+                      {classicPick?.product && (
+                        <p className="font-mono text-[10px] opacity-65 truncate">
+                          Aktif: {classicPick.product.title.tr}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* MODEST LINE PICKER */}
+                  <div className="lg:col-span-5 flex items-center gap-3 border-t lg:border-t-0 lg:border-l border-[rgba(13,13,13,0.12)] pt-3 lg:pt-0 lg:pl-4">
+                    {modestPick?.product ? (
+                      <img
+                        src={resolvePreviewSrc(modestPick.product.coverImage)}
+                        onError={(e) => {
+                          if (modestPick.product?.coverImage) {
+                            e.currentTarget.src = modestPick.product.coverImage;
+                          }
+                        }}
+                        alt={modestPick.product.title.tr}
+                        className="w-16 aspect-[3/4] object-cover object-top border border-[rgba(13,13,13,0.16)] shrink-0 bg-[#F3EFEA]"
+                      />
+                    ) : (
+                      <div className="w-16 aspect-[3/4] border border-dashed border-[rgba(13,13,13,0.2)] flex items-center justify-center font-mono text-[9px] opacity-40 shrink-0">
+                        YOK
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-center justify-between gap-1 font-mono text-[10px]">
+                        <span className="uppercase font-bold">TESETTÜR HAT</span>
+                        <span
+                          className={`px-1.5 py-0.5 text-[9px] uppercase ${
+                            modestPick?.isManual
+                              ? 'bg-[#C5A880] text-[#0D0D0D]'
+                              : 'bg-[#F3EFEA] text-[#0D0D0D]/70'
+                          }`}
+                        >
+                          {modestPick?.isManual ? '★ MANUEL' : '✦ OTO TEKİL'}
+                        </span>
+                      </div>
+                      <select
+                        value={cat.modestProductId || ''}
+                        onChange={(e) =>
+                          updateCategoryMarqueePin(cat.slug, 'modest', e.target.value)
+                        }
+                        className="w-full border border-[#0D0D0D] bg-[#FAF8F5] px-2.5 py-2 font-mono text-xs"
+                      >
+                        <option value="">✦ Otomatik (Son Yüklenen Tekil)</option>
+                        {(modestBucket?.matchingNewest ?? []).map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.title.tr} ({p.code})
+                          </option>
+                        ))}
+                      </select>
+                      {modestPick?.product && (
+                        <p className="font-mono text-[10px] opacity-65 truncate">
+                          Aktif: {modestPick.product.title.tr}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </main>
+      )}
+
       {/* SAFE DELETE MODAL WITH PRE-DELETE DOWNLOAD & ORPHAN CHECK */}
       {deleteTarget && (
         <div
@@ -901,8 +1418,9 @@ export function StudioApp() {
             <h3 className="font-serif text-2xl">{deleteTarget.title.tr}</h3>
             <p className="font-mono text-xs leading-relaxed text-[#0D0D0D]/80">
               Bu model kalıcı olarak silinecek. Referans kontrolü:{' '}
-              <strong>{deleteOrphanPreview.orphans} yetim görsel</strong> kaldırılacak, başka modellerde kullanılan{' '}
-              <strong>{deleteOrphanPreview.preserved} ortak görsel</strong> korunacak.
+              <strong>{deleteOrphanPreview.orphans} yetim görsel</strong> kaldırılacak, başka
+              modellerde kullanılan <strong>{deleteOrphanPreview.preserved} ortak görsel</strong>{' '}
+              korunacak.
             </p>
 
             <button
@@ -910,7 +1428,8 @@ export function StudioApp() {
               onClick={() => void downloadImagesBeforeDelete(deleteTarget)}
               className="w-full cursor-pointer border border-[#0D0D0D] bg-[#F3EFEA] py-2.5 font-mono text-[11px] tracking-[0.14em] uppercase hover:bg-[#C5A880]"
             >
-              ↓ SİLMEDEN ÖNCE GÖRSELLERİ İNDİR ({deleteOrphanPreview.orphans + deleteOrphanPreview.preserved})
+              ↓ SİLMEDEN ÖNCE GÖRSELLERİ İNDİR (
+              {deleteOrphanPreview.orphans + deleteOrphanPreview.preserved})
             </button>
 
             <div className="grid grid-cols-2 gap-2 pt-2">
@@ -934,13 +1453,13 @@ export function StudioApp() {
         </div>
       )}
 
-      {/* TAB 02: HOMEPAGE POPUP & SETTINGS */}
+      {/* TAB 03: HOMEPAGE POPUP & SETTINGS */}
       {tab === 'popup' && config && (
         <main className="mx-auto max-w-5xl px-4 py-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
           <div className="space-y-5 border border-[#0D0D0D] bg-[#FFFFFF] p-6">
             <div className="flex items-center justify-between border-b border-[rgba(13,13,13,0.12)] pb-3">
               <h2 className="font-mono text-xs tracking-[0.18em] uppercase">
-                02 // HOMEPAGE POPUP AYARLARI
+                03 // HOMEPAGE POPUP AYARLARI
               </h2>
               <label className="inline-flex items-center gap-2 font-mono text-xs cursor-pointer">
                 <input
@@ -954,8 +1473,13 @@ export function StudioApp() {
             </div>
 
             {(['tr', 'en', 'es'] as const).map((loc) => (
-              <div key={loc} className="space-y-2 border border-[rgba(13,13,13,0.12)] p-3 bg-[#FAF8F5]">
-                <p className="font-mono text-[10px] uppercase text-[#C5A880]">DİL: {loc.toUpperCase()}</p>
+              <div
+                key={loc}
+                className="space-y-2 border border-[rgba(13,13,13,0.12)] p-3 bg-[#FAF8F5]"
+              >
+                <p className="font-mono text-[10px] uppercase text-[#C5A880]">
+                  DİL: {loc.toUpperCase()}
+                </p>
                 <input
                   type="text"
                   value={config.popup.title[loc] || ''}
@@ -1027,10 +1551,13 @@ export function StudioApp() {
                   </label>
                   <button
                     type="button"
-                    onClick={() => setShowPopupMediaPicker((v) => !v)}
+                    onClick={() => {
+                      setMediaLimit(48);
+                      setShowPopupMediaPicker((v) => !v);
+                    }}
                     className="cursor-pointer border border-[#0D0D0D] bg-white px-2.5 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
                   >
-                    KÜTÜPHANE ({mediaFiles.length})
+                    BELLEKTEN SEÇ ({mediaFiles.length})
                   </button>
                   {config.popup.imageUrl && (
                     <button
@@ -1051,42 +1578,57 @@ export function StudioApp() {
                 className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 font-mono text-xs"
               />
               {showPopupMediaPicker && (
-                <div className="border border-[#0D0D0D] bg-white p-2.5 space-y-2 max-h-52 overflow-y-auto">
+                <div className="border border-[#0D0D0D] bg-white p-2.5 space-y-2 max-h-64 overflow-y-auto">
                   <input
                     type="search"
                     value={mediaQuery}
-                    onChange={(e) => setMediaQuery(e.target.value)}
-                    placeholder="Kütüphanede ara..."
+                    onChange={(e) => {
+                      setMediaQuery(e.target.value);
+                      setMediaLimit(48);
+                    }}
+                    placeholder="Model adı, kategori veya dosya adıyla ara..."
                     className="w-full border border-[rgba(13,13,13,0.25)] px-2.5 py-1.5 font-mono text-xs"
                   />
                   <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                    {mediaFiles
-                      .filter((f) => !mediaQuery || f.toLowerCase().includes(mediaQuery.toLowerCase()))
-                      .slice(0, 30)
-                      .map((fname) => {
-                        const url = `/uploads/couture/${fname}`;
-                        return (
-                          <button
-                            key={fname}
-                            type="button"
-                            onClick={() => {
-                              updatePopupField('imageUrl', url);
-                              setShowPopupMediaPicker(false);
+                    {filteredLibraryFiles.slice(0, mediaLimit).map((fname) => {
+                      const url = `/uploads/couture/${fname}`;
+                      return (
+                        <button
+                          key={fname}
+                          type="button"
+                          onClick={() => {
+                            updatePopupField('imageUrl', url);
+                            setShowPopupMediaPicker(false);
+                          }}
+                          className={`cursor-pointer border p-0.5 text-left ${
+                            config.popup.imageUrl === url
+                              ? 'border-[#0D0D0D] bg-[#C5A880]/30'
+                              : 'border-[rgba(13,13,13,0.16)]'
+                          }`}
+                        >
+                          <img
+                            src={resolvePreviewSrc(url)}
+                            onError={(e) => {
+                              if (e.currentTarget.src !== url) e.currentTarget.src = url;
                             }}
-                            className={`cursor-pointer border p-0.5 text-left ${
-                              config.popup.imageUrl === url ? 'border-[#0D0D0D] bg-[#C5A880]/30' : 'border-[rgba(13,13,13,0.16)]'
-                            }`}
-                          >
-                            <img
-                              src={`/uploads/couture/thumbs/${fname}`}
-                              alt={fname}
-                              loading="lazy"
-                              className="w-full aspect-[3/4] object-cover object-top"
-                            />
-                          </button>
-                        );
-                      })}
+                            alt={fname}
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full aspect-[3/4] object-cover object-top bg-[#F3EFEA]"
+                          />
+                        </button>
+                      );
+                    })}
                   </div>
+                  {filteredLibraryFiles.length > mediaLimit && (
+                    <button
+                      type="button"
+                      onClick={() => setMediaLimit((n) => n + 48)}
+                      className="w-full cursor-pointer border border-[#0D0D0D] bg-[#FAF8F5] py-1.5 font-mono text-[10px] uppercase"
+                    >
+                      + DAHA FAZLA GÖSTER ({filteredLibraryFiles.length - mediaLimit} KALDI)
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1156,7 +1698,9 @@ export function StudioApp() {
                   min={0}
                   max={120}
                   value={config.popup.autoCloseSeconds}
-                  onChange={(e) => updatePopupField('autoCloseSeconds', Number(e.target.value) || 0)}
+                  onChange={(e) =>
+                    updatePopupField('autoCloseSeconds', Number(e.target.value) || 0)
+                  }
                   className="w-full border border-[#0D0D0D] px-2 py-2"
                 />
               </div>
@@ -1222,7 +1766,9 @@ export function StudioApp() {
                   <span className="font-mono text-[10px] tracking-[0.22em] text-[#C5A880] uppercase">
                     02 // ATELIER NOTE
                   </span>
-                  <span className="font-mono text-xs border border-[rgba(13,13,13,0.2)] px-1.5">✕</span>
+                  <span className="font-mono text-xs border border-[rgba(13,13,13,0.2)] px-1.5">
+                    ✕
+                  </span>
                 </div>
                 {config.popup.imageUrl && config.popup.imageUrl.trim().length > 0 && (
                   <div className="mt-3 aspect-[4/3] w-full overflow-hidden border border-[rgba(13,13,13,0.16)] bg-[#F3EFEA]">
@@ -1318,7 +1864,7 @@ export function StudioApp() {
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 font-mono text-xs">
               <div>
-                <label className="block text-[10px] uppercase mb-1">Model Kodu</label>
+                <label className="block text-[10px] uppercase mb-1">Model Kodu (Yalnızca PDF)</label>
                 <input
                   type="text"
                   value={editing.code}
@@ -1363,10 +1909,15 @@ export function StudioApp() {
                         const nextCats = active
                           ? editing.categories.filter((c) => c !== cat.slug)
                           : [...editing.categories, cat.slug];
-                        setEditing({ ...editing, categories: nextCats.length ? nextCats : ['gelinlik'] });
+                        setEditing({
+                          ...editing,
+                          categories: nextCats.length ? nextCats : ['gelinlik'],
+                        });
                       }}
                       className={`cursor-pointer border px-2.5 py-1 font-mono text-[10px] uppercase ${
-                        active ? 'border-[#0D0D0D] bg-[#0D0D0D] text-[#FAF8F5]' : 'border-[rgba(13,13,13,0.2)] bg-white'
+                        active
+                          ? 'border-[#0D0D0D] bg-[#0D0D0D] text-[#FAF8F5]'
+                          : 'border-[rgba(13,13,13,0.2)] bg-white'
                       }`}
                     >
                       {cat.label.tr}
@@ -1374,6 +1925,255 @@ export function StudioApp() {
                   );
                 })}
               </div>
+            </div>
+
+            {/* BULK DRAG-DROP PHOTO UPLOAD + SHARED MEDIA LIBRARY (MOVED HIGHER FOR FAST WORKFLOW) */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDraggingFiles(true);
+              }}
+              onDragLeave={() => setIsDraggingFiles(false)}
+              onDrop={handleDropZone}
+              className={`space-y-3 border-2 p-4 transition-colors ${
+                isDraggingFiles
+                  ? 'border-[#0D0D0D] bg-[#C5A880]/25 border-dashed'
+                  : 'border-[#0D0D0D] bg-white'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-mono text-[10px] font-bold uppercase">
+                    ÜRÜN GALERİSİ ({editingImages.length} GÖRSEL) — YÜKLE VEYA BELLEKTEN SEÇ
+                  </p>
+                  <p className="font-mono text-[9px] opacity-60">
+                    Bilgisayardan çoklu sürükle-bırak yapın veya mevcut {mediaFiles.length} görselden
+                    seçin. #01 Ana Kapaktır.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <label className="cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] px-3 py-1.5 font-mono text-[10px] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D]">
+                    {uploadingMedia ? 'OPTİMİZE EDİLİYOR...' : '+ CİHAZDAN YÜKLE'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => void handlePhotoUpload(e.target.files)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMediaLimit(48);
+                      setShowMediaPicker((v) => !v);
+                    }}
+                    className={`cursor-pointer border border-[#0D0D0D] px-3 py-1.5 font-mono text-[10px] uppercase ${
+                      showMediaPicker
+                        ? 'bg-[#C5A880] text-[#0D0D0D]'
+                        : 'bg-[#FAF8F5] hover:bg-[#F3EFEA]'
+                    }`}
+                  >
+                    {showMediaPicker
+                      ? '✕ BELLEĞİ KAPAT'
+                      : `⊞ BELLEKTEN SEÇ (${mediaFiles.length})`}
+                  </button>
+                </div>
+              </div>
+
+              {/* SHARED MEDIA LIBRARY PICKER (ZERO BROKEN THUMBS, SEARCH BY GOWN NAME / CATEGORY / FILE) */}
+              {showMediaPicker && (
+                <div className="border border-[#0D0D0D] bg-[#FAF8F5] p-3 space-y-3 max-h-96 overflow-y-auto">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] uppercase font-bold">
+                      ORTAK MEDYA BELLEĞİ ({filteredLibraryFiles.length} EŞLEŞME)
+                    </span>
+                    <span className="font-mono text-[9px] opacity-65">
+                      Fotoğrafa tıklayarak galeriye ekleyin / çıkarın
+                    </span>
+                  </div>
+                  <input
+                    type="search"
+                    value={mediaQuery}
+                    onChange={(e) => {
+                      setMediaQuery(e.target.value);
+                      setMediaLimit(48);
+                    }}
+                    placeholder="Model adı (ör. Leona, Sevillana), kategori veya dosya adı ara..."
+                    className="w-full border border-[#0D0D0D] bg-white px-3 py-2 font-mono text-xs outline-none"
+                  />
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                    {filteredLibraryFiles.slice(0, mediaLimit).map((fname) => {
+                      const url = `/uploads/couture/${fname}`;
+                      const isAttached = editingImages.includes(url);
+                      const isCover = editingImages[0] === url;
+                      const ownerLabel = mediaMetaMap.get(fname)?.label || fname;
+
+                      return (
+                        <div
+                          key={fname}
+                          className={`border p-1 flex flex-col justify-between bg-white ${
+                            isAttached ? 'border-2 border-[#0D0D0D]' : 'border-[rgba(13,13,13,0.18)]'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleImageFromLibrary(url, false)}
+                            className="relative w-full aspect-[3/4] overflow-hidden cursor-pointer bg-[#F3EFEA] block"
+                            title={ownerLabel}
+                          >
+                            <img
+                              src={resolvePreviewSrc(url)}
+                              onError={(e) => {
+                                if (e.currentTarget.src !== url) e.currentTarget.src = url;
+                              }}
+                              alt={ownerLabel}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-full h-full object-cover object-top"
+                            />
+                            {isAttached && (
+                              <span className="absolute top-1 left-1 bg-[#C5A880] text-[#0D0D0D] px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase">
+                                {isCover ? '★ KAPAK' : '✓ EKLİ'}
+                              </span>
+                            )}
+                          </button>
+                          <div className="mt-1 space-y-1">
+                            <p className="font-mono text-[8px] opacity-70 truncate" title={fname}>
+                              {ownerLabel}
+                            </p>
+                            <div className="flex items-center justify-between gap-1 font-mono text-[8px]">
+                              <button
+                                type="button"
+                                onClick={() => toggleImageFromLibrary(url, true)}
+                                className="cursor-pointer border border-[rgba(13,13,13,0.25)] px-1 py-0.5 uppercase hover:bg-[#C5A880]"
+                              >
+                                ★ ANA YAP
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setPreviewLightboxUrl(url)}
+                                className="cursor-pointer border border-[rgba(13,13,13,0.2)] px-1 py-0.5"
+                                title="Büyük gör"
+                              >
+                                🔍
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {filteredLibraryFiles.length > mediaLimit && (
+                    <button
+                      type="button"
+                      onClick={() => setMediaLimit((n) => n + 48)}
+                      className="w-full cursor-pointer border border-[#0D0D0D] bg-white py-2 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
+                    >
+                      + 48 GÖRSEL DAHA GÖSTER ({filteredLibraryFiles.length - mediaLimit} KALDI)
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* CURRENT PRODUCT GALLERY CARDS (ALL IMAGES VISIBLE + ZOOM + REORDER + DELETE) */}
+              {editingImages.length === 0 ? (
+                <div className="border border-dashed border-[rgba(13,13,13,0.3)] bg-[#FAF8F5] p-6 text-center font-mono text-xs opacity-70">
+                  Henüz görsel seçilmedi. Yukarıdan cihazdan yükleyin veya{' '}
+                  <strong>Bellekten Seç</strong> butonuna tıklayın.
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {editingImages.map((url, index) => {
+                    const isCover = index === 0;
+                    const shortName = url.split('/').pop() || url;
+                    return (
+                      <div
+                        key={url}
+                        className={`border p-1.5 space-y-1.5 bg-[#FAF8F5] ${
+                          isCover ? 'border-2 border-[#0D0D0D]' : 'border-[rgba(13,13,13,0.22)]'
+                        }`}
+                      >
+                        <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#F3EFEA]">
+                          {/* Load actual product image directly so gallery photos #02..#10 NEVER break */}
+                          <img
+                            src={isCover ? resolvePreviewSrc(url) : url}
+                            onError={(e) => {
+                              if (e.currentTarget.src !== url) e.currentTarget.src = url;
+                            }}
+                            alt={`${editing.title.tr} ${index + 1}`}
+                            loading="lazy"
+                            className="w-full h-full object-cover object-top"
+                          />
+                          <span
+                            className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 font-mono text-[9px] uppercase ${
+                              isCover
+                                ? 'bg-[#C5A880] text-[#0D0D0D] font-bold'
+                                : 'bg-[#0D0D0D]/80 text-[#FAF8F5]'
+                            }`}
+                          >
+                            #{String(index + 1).padStart(2, '0')} {isCover ? '★ KAPAK' : ''}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPreviewLightboxUrl(url)}
+                            className="absolute top-1.5 right-1.5 cursor-pointer bg-[#FAF8F5]/90 border border-[#0D0D0D] px-1.5 py-0.5 font-mono text-[9px]"
+                            title="Tam boy incele"
+                          >
+                            🔍
+                          </button>
+                        </div>
+
+                        <p className="font-mono text-[8px] opacity-60 truncate" title={shortName}>
+                          {shortName}
+                        </p>
+
+                        <div className="flex items-center justify-between gap-1 font-mono text-[9px]">
+                          <button
+                            type="button"
+                            onClick={() => promoteToCover(url)}
+                            className={`cursor-pointer px-1.5 py-0.5 ${
+                              isCover
+                                ? 'bg-[#C5A880] text-[#0D0D0D] font-bold'
+                                : 'border border-[rgba(13,13,13,0.28)] bg-white hover:bg-[#F3EFEA]'
+                            }`}
+                          >
+                            {isCover ? '★ ANA' : 'ANA YAP'}
+                          </button>
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              disabled={index === 0}
+                              onClick={() => moveGalleryImage(url, -1)}
+                              className="cursor-pointer border border-[rgba(13,13,13,0.25)] bg-white px-1.5 py-0.5 disabled:opacity-30"
+                              title="Sola taşı"
+                            >
+                              ←
+                            </button>
+                            <button
+                              type="button"
+                              disabled={index === editingImages.length - 1}
+                              onClick={() => moveGalleryImage(url, 1)}
+                              className="cursor-pointer border border-[rgba(13,13,13,0.25)] bg-white px-1.5 py-0.5 disabled:opacity-30"
+                              title="Sağa taşı"
+                            >
+                              →
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeImageFromProduct(url)}
+                              className="cursor-pointer border border-red-700/40 bg-white text-red-700 px-1.5 py-0.5 hover:bg-red-700 hover:text-white"
+                              title="Galeriden kaldır"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* AGGREGATED ATTRIBUTES POOL + NEW ATTRIBUTE CREATOR */}
@@ -1388,7 +2188,10 @@ export function StudioApp() {
                   <select
                     value={editing.specs.silhouette || ''}
                     onChange={(e) =>
-                      setEditing({ ...editing, specs: { ...editing.specs, silhouette: e.target.value } })
+                      setEditing({
+                        ...editing,
+                        specs: { ...editing.specs, silhouette: e.target.value },
+                      })
                     }
                     className="w-full border border-[#0D0D0D] bg-white px-2 py-2"
                   >
@@ -1406,7 +2209,10 @@ export function StudioApp() {
                   <select
                     value={editing.specs.neckline || ''}
                     onChange={(e) =>
-                      setEditing({ ...editing, specs: { ...editing.specs, neckline: e.target.value } })
+                      setEditing({
+                        ...editing,
+                        specs: { ...editing.specs, neckline: e.target.value },
+                      })
                     }
                     className="w-full border border-[#0D0D0D] bg-white px-2 py-2"
                   >
@@ -1424,7 +2230,10 @@ export function StudioApp() {
                   <select
                     value={editing.specs.sleeve || ''}
                     onChange={(e) =>
-                      setEditing({ ...editing, specs: { ...editing.specs, sleeve: e.target.value } })
+                      setEditing({
+                        ...editing,
+                        specs: { ...editing.specs, sleeve: e.target.value },
+                      })
                     }
                     className="w-full border border-[#0D0D0D] bg-white px-2 py-2"
                   >
@@ -1460,7 +2269,10 @@ export function StudioApp() {
                   <select
                     value={editing.specs.season || ''}
                     onChange={(e) =>
-                      setEditing({ ...editing, specs: { ...editing.specs, season: e.target.value } })
+                      setEditing({
+                        ...editing,
+                        specs: { ...editing.specs, season: e.target.value },
+                      })
                     }
                     className="w-full border border-[#0D0D0D] bg-white px-2 py-2"
                   >
@@ -1476,7 +2288,9 @@ export function StudioApp() {
 
               {/* MULTI-SELECT FABRICS */}
               <div>
-                <p className="font-mono text-[10px] uppercase mb-1.5 opacity-65">KUMAŞLAR (ÇOKLU SEÇİM)</p>
+                <p className="font-mono text-[10px] uppercase mb-1.5 opacity-65">
+                  KUMAŞLAR (ÇOKLU SEÇİM)
+                </p>
                 <div className="flex flex-wrap gap-1.5">
                   {attrPools.fabrics.map((opt) => {
                     const selected = (editing.specs.fabric || '')
@@ -1492,10 +2306,15 @@ export function StudioApp() {
                           const next = active
                             ? selected.filter((f) => f !== opt.key)
                             : [...selected, opt.key];
-                          setEditing({ ...editing, specs: { ...editing.specs, fabric: next.join(', ') } });
+                          setEditing({
+                            ...editing,
+                            specs: { ...editing.specs, fabric: next.join(', ') },
+                          });
                         }}
                         className={`cursor-pointer border px-2 py-1 font-mono text-[10px] ${
-                          active ? 'border-[#0D0D0D] bg-[#0D0D0D] text-[#FAF8F5]' : 'border-[rgba(13,13,13,0.2)]'
+                          active
+                            ? 'border-[#0D0D0D] bg-[#0D0D0D] text-[#FAF8F5]'
+                            : 'border-[rgba(13,13,13,0.2)]'
                         }`}
                       >
                         {opt.label}
@@ -1507,7 +2326,9 @@ export function StudioApp() {
 
               {/* MULTI-SELECT SIZES */}
               <div>
-                <p className="font-mono text-[10px] uppercase mb-1.5 opacity-65">BEDEN SEÇENEKLERİ</p>
+                <p className="font-mono text-[10px] uppercase mb-1.5 opacity-65">
+                  BEDEN SEÇENEKLERİ
+                </p>
                 <div className="flex flex-wrap gap-1.5">
                   {attrPools.sizes.map((size) => {
                     const current = editing.specs.sizes || [];
@@ -1517,11 +2338,15 @@ export function StudioApp() {
                         key={size}
                         type="button"
                         onClick={() => {
-                          const next = active ? current.filter((s) => s !== size) : [...current, size];
+                          const next = active
+                            ? current.filter((s) => s !== size)
+                            : [...current, size];
                           setEditing({ ...editing, specs: { ...editing.specs, sizes: next } });
                         }}
                         className={`cursor-pointer border px-2 py-1 font-mono text-[10px] ${
-                          active ? 'border-[#0D0D0D] bg-[#0D0D0D] text-[#FAF8F5]' : 'border-[rgba(13,13,13,0.2)]'
+                          active
+                            ? 'border-[#0D0D0D] bg-[#0D0D0D] text-[#FAF8F5]'
+                            : 'border-[rgba(13,13,13,0.2)]'
                         }`}
                       >
                         {size}
@@ -1535,9 +2360,7 @@ export function StudioApp() {
               <div className="flex flex-wrap gap-2 border-t border-[rgba(13,13,13,0.1)] pt-3 font-mono text-xs">
                 <select
                   value={newAttrGroup}
-                  onChange={(e) =>
-                    setNewAttrGroup(e.target.value as typeof newAttrGroup)
-                  }
+                  onChange={(e) => setNewAttrGroup(e.target.value as typeof newAttrGroup)}
                   className="border border-[#0D0D0D] bg-[#FAF8F5] px-2 py-1.5 text-[11px]"
                 >
                   <option value="fabrics">Yeni Kumaş</option>
@@ -1577,7 +2400,9 @@ export function StudioApp() {
                       key={sw.name}
                       type="button"
                       onClick={() => {
-                        const next = active ? current.filter((c) => c !== sw.name) : [...current, sw.name];
+                        const next = active
+                          ? current.filter((c) => c !== sw.name)
+                          : [...current, sw.name];
                         setEditing({ ...editing, specs: { ...editing.specs, colors: next } });
                       }}
                       className={`cursor-pointer inline-flex items-center gap-2 border px-2.5 py-1.5 font-mono text-[10px] ${
@@ -1690,7 +2515,9 @@ export function StudioApp() {
             {/* TITLES & EDITORIAL NOTES + TEMPLATE AUTO-FILL */}
             <div className="space-y-3 border border-[rgba(13,13,13,0.14)] bg-white p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-mono text-[10px] uppercase opacity-65">BAŞLIK & EDİTORYAL HİKAYE</p>
+                <p className="font-mono text-[10px] uppercase opacity-65">
+                  BAŞLIK & EDİTORYAL HİKAYE
+                </p>
                 <button
                   type="button"
                   onClick={autoFillTranslations}
@@ -1706,7 +2533,10 @@ export function StudioApp() {
                     type="text"
                     value={editing.title[loc] || ''}
                     onChange={(e) =>
-                      setEditing({ ...editing, title: { ...editing.title, [loc]: e.target.value } })
+                      setEditing({
+                        ...editing,
+                        title: { ...editing.title, [loc]: e.target.value },
+                      })
                     }
                     placeholder={`Model Adı (${loc.toUpperCase()})`}
                     className="w-full border border-[rgba(13,13,13,0.25)] px-3 py-2 text-sm"
@@ -1736,7 +2566,9 @@ export function StudioApp() {
                     ▶ RUNWAY AKTİF
                   </span>
                 ) : (
-                  <span className="font-mono text-[9px] opacity-55">Opsiyonel (/reel/, /p/, .mp4)</span>
+                  <span className="font-mono text-[9px] opacity-55">
+                    Opsiyonel (/reel/, /p/, .mp4)
+                  </span>
                 )}
               </div>
               <input
@@ -1746,151 +2578,6 @@ export function StudioApp() {
                 placeholder="https://www.instagram.com/reel/..."
                 className="w-full border border-[#0D0D0D] bg-white px-3 py-2 font-mono text-xs"
               />
-            </div>
-
-            {/* BULK DRAG-DROP PHOTO UPLOAD + SHARED MEDIA LIBRARY */}
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDraggingFiles(true);
-              }}
-              onDragLeave={() => setIsDraggingFiles(false)}
-              onDrop={handleDropZone}
-              className={`space-y-3 border-2 p-4 transition-colors ${
-                isDraggingFiles
-                  ? 'border-[#0D0D0D] bg-[#C5A880]/25 border-dashed'
-                  : 'border-[rgba(13,13,13,0.18)] bg-white'
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="font-mono text-[10px] uppercase">
-                    TOPLU GÖRSEL YÜKLEME (SÜRÜKLE-BIRAK & sRGB WEBP)
-                  </p>
-                  <p className="font-mono text-[9px] opacity-55">
-                    Örn. dosya adı: {slugifyTr(editing.code)}-{slugifyTr(editing.title.tr || 'couture')}-01.webp
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <label className="cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] px-3 py-1.5 font-mono text-[10px] text-[#FAF8F5] uppercase">
-                    {uploadingMedia ? 'OPTİMİZE EDİLİYOR...' : '+ ÇOKLU SEÇ'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      className="hidden"
-                      onChange={(e) => void handlePhotoUpload(e.target.files)}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowMediaPicker((v) => !v)}
-                    className="cursor-pointer border border-[#0D0D0D] px-3 py-1.5 font-mono text-[10px] uppercase"
-                  >
-                    KÜTÜPHANE ({mediaFiles.length})
-                  </button>
-                </div>
-              </div>
-
-              {showMediaPicker && (
-                <div className="border border-[#0D0D0D] bg-[#FAF8F5] p-3 space-y-2 max-h-64 overflow-y-auto">
-                  <input
-                    type="search"
-                    value={mediaQuery}
-                    onChange={(e) => setMediaQuery(e.target.value)}
-                    placeholder="Kütüphane dosya ara..."
-                    className="w-full border border-[rgba(13,13,13,0.3)] bg-white px-2.5 py-1.5 font-mono text-xs"
-                  />
-                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                    {mediaFiles
-                      .filter((f) => !mediaQuery || f.toLowerCase().includes(mediaQuery.toLowerCase()))
-                      .slice(0, 36)
-                      .map((fname) => {
-                        const url = `/uploads/couture/${fname}`;
-                        return (
-                          <button
-                            key={fname}
-                            type="button"
-                            onClick={() =>
-                              setEditing({
-                                ...editing,
-                                gallery: editing.gallery.includes(url)
-                                  ? editing.gallery
-                                  : [...editing.gallery, url],
-                              })
-                            }
-                            className="cursor-pointer border border-[rgba(13,13,13,0.16)] hover:border-[#0D0D0D] text-left"
-                          >
-                            <img
-                              src={`/uploads/couture/thumbs/${fname}`}
-                              alt={fname}
-                              loading="lazy"
-                              className="w-full aspect-[3/4] object-cover object-top"
-                            />
-                          </button>
-                        );
-                      })}
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
-                {Array.from(new Set([editing.coverImage, ...editing.gallery].filter(Boolean))).map(
-                  (url) => {
-                    const isCover = url === editing.coverImage;
-                    return (
-                      <div key={url} className="border border-[rgba(13,13,13,0.22)] p-1.5 space-y-1.5">
-                        <img
-                          src={getSphereThumbPath(url)}
-                          alt=""
-                          className="w-full aspect-[3/4] object-cover object-top"
-                        />
-                        <div className="flex items-center justify-between gap-1 font-mono text-[9px]">
-                          <button
-                            type="button"
-                            onClick={() => setEditing({ ...editing, coverImage: url })}
-                            className={`cursor-pointer px-1.5 py-0.5 ${
-                              isCover ? 'bg-[#C5A880] text-[#0D0D0D]' : 'border border-[rgba(13,13,13,0.25)]'
-                            }`}
-                          >
-                            {isCover ? '★ ANA' : 'ANA YAP'}
-                          </button>
-                          <div className="flex items-center gap-0.5">
-                            <button
-                              type="button"
-                              onClick={() => moveGalleryImage(url, -1)}
-                              className="cursor-pointer border border-[rgba(13,13,13,0.2)] px-1"
-                              title="Sola taşı"
-                            >
-                              ←
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => moveGalleryImage(url, 1)}
-                              className="cursor-pointer border border-[rgba(13,13,13,0.2)] px-1"
-                              title="Sağa taşı"
-                            >
-                              →
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEditing({
-                                  ...editing,
-                                  gallery: editing.gallery.filter((g) => g !== url),
-                                })
-                              }
-                              className="cursor-pointer text-red-700 px-1"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }
-                )}
-              </div>
             </div>
 
             <div className="flex gap-3 pt-2">
@@ -1914,6 +2601,34 @@ export function StudioApp() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* FULL-RES IMAGE PREVIEW LIGHTBOX INSIDE STUDIO */}
+      {previewLightboxUrl && (
+        <div
+          data-lenis-prevent
+          onClick={() => setPreviewLightboxUrl(null)}
+          className="fixed inset-0 z-[60] bg-[#0D0D0D]/90 p-4 flex flex-col items-center justify-center"
+        >
+          <div className="mb-3 flex items-center gap-3">
+            <span className="font-mono text-xs text-[#FAF8F5]/80">
+              {previewLightboxUrl.split('/').pop()}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPreviewLightboxUrl(null)}
+              className="cursor-pointer border border-[#FAF8F5] bg-[#0D0D0D] px-3 py-1 font-mono text-xs text-[#FAF8F5] uppercase"
+            >
+              ✕ KAPAT
+            </button>
+          </div>
+          <img
+            src={previewLightboxUrl}
+            alt="Önizleme"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[84dvh] max-w-full object-contain border border-[#FAF8F5]/25 bg-[#FAF8F5]"
+          />
         </div>
       )}
     </div>

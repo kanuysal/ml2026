@@ -181,7 +181,7 @@ async function renderFrontCoverCanvas(book: MagazineBookData): Promise<HTMLCanva
 
   ctx.fillStyle = '#C5A880';
   ctx.font = '500 18px "JetBrains Mono", monospace';
-  ctx.fillText(`${book.issueLabel}  //  ${book.code}`, CANVAS_W / 2, 132);
+  ctx.fillText(book.issueLabel.toUpperCase(), CANVAS_W / 2, 132);
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#C5A880';
@@ -227,7 +227,9 @@ function renderEditorialCanvas(book: MagazineBookData): HTMLCanvasElement {
   ctx.lineTo(CANVAS_W - 84, tableY - 24);
   ctx.stroke();
 
-  book.specs.slice(0, 7).forEach((row) => {
+  const visibleCanvasSpecs = book.specs.filter((row) => row.value !== book.code);
+
+  visibleCanvasSpecs.slice(0, 7).forEach((row) => {
     ctx.fillStyle = 'rgba(13, 13, 13, 0.55)';
     ctx.font = '500 17px "JetBrains Mono", monospace';
     ctx.fillText(row.label.toUpperCase(), 84, tableY + 14);
@@ -246,9 +248,10 @@ function renderEditorialCanvas(book: MagazineBookData): HTMLCanvasElement {
     tableY += 56;
   });
 
+  const masthead = book.locale === 'tr' ? 'Mina Lidya'.toLocaleUpperCase('tr-TR') : 'MINA LIDYA';
   ctx.fillStyle = 'rgba(13, 13, 13, 0.48)';
   ctx.font = '400 15px "JetBrains Mono", monospace';
-  ctx.fillText(`${book.code} — MINA LIDYA HAUTE COUTURE`, 84, CANVAS_H - 78);
+  ctx.fillText(`${masthead} — HAUTE COUTURE`, 84, CANVAS_H - 78);
 
   return canvas;
 }
@@ -256,7 +259,7 @@ function renderEditorialCanvas(book: MagazineBookData): HTMLCanvasElement {
 async function renderPhotoPlateCanvas(
   imageUrl: string,
   pageNum: number,
-  code: string
+  title: string
 ): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas');
   canvas.width = CANVAS_W;
@@ -275,7 +278,7 @@ async function renderPhotoPlateCanvas(
 
   ctx.fillStyle = 'rgba(13, 13, 13, 0.55)';
   ctx.font = '400 16px "JetBrains Mono", monospace';
-  ctx.fillText(`${code} // FOLIO ${String(pageNum).padStart(2, '0')}`, 48, CANVAS_H - 46);
+  ctx.fillText(`${title.toUpperCase()} // FOLIO ${String(pageNum).padStart(2, '0')}`, 48, CANVAS_H - 46);
 
   return canvas;
 }
@@ -324,10 +327,6 @@ async function renderBackCoverCanvas(book: MagazineBookData): Promise<HTMLCanvas
   return canvas;
 }
 
-/**
- * Wraps the genuine 1:1 LeafThrough 3D Magazine Engine (SpreadEngine / SingleEngine / PlainEngine)
- * with high-DPI sRGB Couture Editorial Pages composed from `CoutureProduct`.
- */
 export class EditorialMagazineController {
   private readonly container: HTMLElement;
   private readonly book: MagazineBookData;
@@ -355,7 +354,6 @@ export class EditorialMagazineController {
       ...gallery.map((url) => ({ kind: 'photo' as const, url })),
     ];
 
-    // Ensure even total pages so Front Cover and Back Cover cleanly bookend the magazine
     if (pageConfigs.length % 2 === 0) {
       pageConfigs.push({ kind: 'photo', url: gallery[0] });
     }
@@ -366,7 +364,7 @@ export class EditorialMagazineController {
         if (cfg.kind === 'cover') return renderFrontCoverCanvas(this.book);
         if (cfg.kind === 'editorial') return renderEditorialCanvas(this.book);
         if (cfg.kind === 'back') return renderBackCoverCanvas(this.book);
-        return renderPhotoPlateCanvas(cfg.url || this.book.coverImage, idx, this.book.code);
+        return renderPhotoPlateCanvas(cfg.url || this.book.coverImage, idx, this.book.title);
       })
     );
 
@@ -384,7 +382,7 @@ export class EditorialMagazineController {
       pages: descriptors,
       pageAspect: PAGE_ASPECT,
       spreadQuery: '(min-width: 768px)',
-      bleed: false,
+      bleed: true,
       paper: {
         backColor: '#FAF8F5',
         grain: true,
@@ -401,7 +399,7 @@ export class EditorialMagazineController {
       interaction: {
         keyboard: 'global',
       },
-      label: `${this.book.title} (${this.book.code})`,
+      label: this.book.title,
       onPageChange: (detail) => this.emitDetail(detail),
       onReady: () => {
         this.emitInitial();

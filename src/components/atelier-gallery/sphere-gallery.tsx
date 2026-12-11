@@ -30,7 +30,7 @@ const REVEAL_EASING = [0.4, 0.2, 0.15, 1] as Easing;
 const DEFAULT_PROPS = {
   gap: 0.012,
   padding: 0.018,
-  cornerRadius: 0.0, // 0px Vogue Brutalism sharp editorial frame
+  cornerRadius: 0.0,
   lensBlur: 0.55,
   fov: 70,
   tileColor: '#F3EFEA' as string | null,
@@ -40,6 +40,11 @@ const DEFAULT_PROPS = {
   focusDuration: 0.9,
   focusScale: 1.65,
   mouseParallax: 0.2,
+};
+
+export type SphereOrientationSnapshot = {
+  spin: number;
+  tilt: number;
 };
 
 type LayoutTile = {
@@ -93,6 +98,8 @@ type SphereSceneProps = {
   sources: string[];
   surface: RefObject<HTMLElement | null>;
   activeTile: number | null;
+  initialOrientation?: SphereOrientationSnapshot | null;
+  onOrientationChange?: (snapshot: SphereOrientationSnapshot) => void;
   onSelect: (index: number) => void;
   onNavigate: (index: number) => void;
   onDismiss: () => void;
@@ -107,6 +114,9 @@ export type SphereGalleryItem = {
 export type SphereGalleryProps = {
   items: SphereGalleryItem[];
   className?: string;
+  initialActiveTile?: number | null;
+  initialOrientation?: SphereOrientationSnapshot | null;
+  onOrientationChange?: (snapshot: SphereOrientationSnapshot) => void;
   onActiveChange?: (index: number | null) => void;
   onReady?: () => void;
 } & Partial<typeof DEFAULT_PROPS> &
@@ -209,6 +219,10 @@ const TileMaterial = shaderMaterial(
     }
 
     void main() {
+      if (uDissolve >= 0.999) {
+        discard;
+      }
+
       vec2 point = (vUv - 0.5) * uTileSize;
       vec2 halfTile = uTileSize * 0.5 - uGap;
       vec2 content = halfTile - uPadding;
@@ -229,7 +243,7 @@ const TileMaterial = shaderMaterial(
       alpha *= inside ? 1.0 : uBackgroundAlpha;
 
       if (uDissolve > 0.0) {
-        float threshold = mix(-0.1, 0.95, uDissolve);
+        float threshold = mix(-0.1, 1.08, uDissolve);
         float noise = fbm(vUv * 3.0 + uSeed * 7.13);
         float edgeDistance = noise - threshold;
         float edgeAntialias = fwidth(edgeDistance);
@@ -239,7 +253,12 @@ const TileMaterial = shaderMaterial(
         color += rim * 0.25;
       }
 
-      gl_FragColor = vec4(color, alpha * uOpacity * uReveal);
+      float finalAlpha = alpha * uOpacity * uReveal;
+      if (finalAlpha <= 0.001) {
+        discard;
+      }
+
+      gl_FragColor = vec4(color, finalAlpha);
     }
   `
 );
@@ -436,16 +455,60 @@ function Tile({
 }: TileProps) {
   const [hovered, setHovered] = useState(false);
   const meshRef = useRef<THREE.Mesh<THREE.PlaneGeometry, InstanceType<typeof TileMaterial>>>(null);
+  const hasRevealedRef = useRef(!reveal);
+  const isFirstFocusSyncRef = useRef(!reveal);
   const image = texture.image as { width?: number; height?: number } | undefined;
   const focused = activeTile === index;
   const dissolving = activeTile !== null && !focused;
 
+  // 1. Reveal effect: ONLY animates `uReveal` once on initial sphere boot, never overwrites `uDissolve` during focus!
+  useEffect(() => {
+    const material = meshRef.current?.material;
+    if (!material) return;
+
+    if (!reveal) {
+      hasRevealedRef.current = true;
+      material.uReveal = 1;
+      return;
+    }
+
+    if (!ready || hasRevealedRef.current) return;
+    hasRevealedRef.current = true;
+
+    if (activeTile !== null) {
+      material.uReveal = 1;
+      return;
+    }
+
+    const controls = animate(
+      material,
+      { uReveal: [0, 1], uDissolve: [0.45, 0] },
+      { duration: revealDuration * 1.15, ease: REVEAL_EASING }
+    );
+    return () => controls.stop();
+  }, [reveal, ready, revealDuration, activeTile]);
+
+  // 2. Focus & Dissolve effect: solely owns `uFocus`, `uDissolve`, `mesh.scale`, and `uBackgroundAlpha`
   useEffect(() => {
     const mesh = meshRef.current;
     const material = mesh?.material;
     if (!mesh || !material) return;
 
     const scale = focused ? focusScale : 1;
+
+    // Instant snap when restoring state from product magazine return (`reveal === false` on mount)
+    if (isFirstFocusSyncRef.current) {
+      isFirstFocusSyncRef.current = false;
+      material.uFocus = focused ? 1 : 0;
+      material.uDissolve = dissolving ? 1 : 0;
+      material.uGap = focused ? 0 : gap;
+      material.uPadding = focused ? 0 : padding;
+      material.uRadius = focused ? 0 : cornerRadius;
+      material.uBackgroundAlpha = focused || dissolving || !tileColor ? 0 : 1;
+      mesh.scale.set(scale, scale, scale);
+      return;
+    }
+
     const controls = animate([
       [material, { uFocus: focused ? 1 : 0 }, { duration: focusDuration, ease: FOCUS_EASING }],
       [material, { uDissolve: dissolving ? 1 : 0 }, { duration: focusDuration, ease: FOCUS_EASING, at: 0 }],
@@ -463,18 +526,6 @@ function Tile({
   }, [cornerRadius, dissolving, focused, gap, padding, tileColor, focusDuration, focusScale]);
 
   useEffect(() => {
-    if (!reveal || !ready) return;
-    const material = meshRef.current?.material;
-    if (!material) return;
-    const controls = animate(
-      material,
-      { uReveal: 1, uDissolve: [0.5, 0] },
-      { duration: revealDuration * 1.2, ease: REVEAL_EASING }
-    );
-    return () => controls.stop();
-  }, [reveal, ready, revealDuration]);
-
-  useEffect(() => {
     const material = meshRef.current?.material;
     if (!material) return;
     const controls = animate(
@@ -490,6 +541,7 @@ function Tile({
       ref={meshRef}
       position={tile.position}
       quaternion={tile.quaternion}
+      renderOrder={focused ? 10 : 1}
       raycast={
         interactive && (focused || activeTile === null)
           ? THREE.Mesh.prototype.raycast
@@ -512,10 +564,9 @@ function Tile({
     >
       <planeGeometry args={[tile.width, tile.height, 24, 24]} />
       <tileMaterial
-        key={TileMaterial.key}
         uMap={texture}
-        uDissolve={0}
-        uReveal={0}
+        uDissolve={dissolving && !reveal ? 1 : 0}
+        uReveal={reveal ? 0 : 1}
         uLatitude={tile.latitude}
         uAngularSpan={tile.span}
         uImageAspect={image?.width && image?.height ? image.width / image.height : 0.75}
@@ -585,6 +636,7 @@ function PeekTile({ slot, setPointer, onNavigate, focusDuration }: PeekTileProps
       ref={meshRef}
       position={displayedTile.position}
       quaternion={displayedTile.quaternion}
+      renderOrder={5}
       onClick={(event) => {
         event.stopPropagation();
         onNavigate(displayedTile.index);
@@ -604,6 +656,7 @@ function PeekTile({ slot, setPointer, onNavigate, focusDuration }: PeekTileProps
         uMap={displayedTile.texture}
         uFocus={1}
         uDissolve={1}
+        uReveal={1}
         uImageAspect={image?.width && image?.height ? image.width / image.height : 0.75}
         uTileSize={new THREE.Vector2(displayedTile.width, displayedTile.height)}
         uPadding={0}
@@ -622,6 +675,8 @@ function SphereScene({
   sources,
   surface,
   activeTile,
+  initialOrientation,
+  onOrientationChange,
   onSelect,
   onNavigate,
   onDismiss,
@@ -638,13 +693,13 @@ function SphereScene({
   focusScale,
   mouseParallax,
 }: SphereSceneProps) {
-  const [revealComplete, setRevealComplete] = useState(false);
+  const [revealComplete, setRevealComplete] = useState(!reveal);
   const interactive = !reveal || revealComplete;
   const orientation = useRef({
-    spin: 0,
-    tilt: 0,
-    targetSpin: 0,
-    targetTilt: 0,
+    spin: initialOrientation?.spin ?? 0,
+    tilt: initialOrientation?.tilt ?? 0,
+    targetSpin: initialOrientation?.spin ?? 0,
+    targetTilt: initialOrientation?.tilt ?? 0,
   }).current;
   const pointerOffset = useRef(new THREE.Vector2());
   const parallax = useRef(new THREE.Vector2());
@@ -688,11 +743,15 @@ function SphereScene({
     [fov, size.width, size.height]
   );
 
-  // Adaptive Sphere Math for variable category gown counts (7..52+ items) in 3:4 vertical proportions
   const tileLayout = useMemo(() => {
     const count = Math.max(1, sources.length);
     const rows = count <= 10 ? 2 : count <= 24 ? 4 : 6;
-    const columns = count <= 10 ? Math.max(6, count) : count <= 24 ? Math.max(8, Math.ceil(count / 3.2)) : Math.max(11, Math.ceil(count / 4.4));
+    const columns =
+      count <= 10
+        ? Math.max(6, count)
+        : count <= 24
+          ? Math.max(8, Math.ceil(count / 3.2))
+          : Math.max(11, Math.ceil(count / 4.4));
     const latitudeRange = count <= 10 ? 32 : count <= 24 ? 60 : 82;
 
     const tiles: LayoutTile[] = [];
@@ -828,6 +887,10 @@ function SphereScene({
         -MAX_TILT,
         MAX_TILT
       );
+      onOrientationChange?.({
+        spin: orientation.targetSpin,
+        tilt: orientation.targetTilt,
+      });
     };
 
     const endDrag = () => {
@@ -847,11 +910,10 @@ function SphereScene({
       window.removeEventListener('pointerup', endDrag);
       window.removeEventListener('pointercancel', endDrag);
     };
-  }, [surface, activeTile, orientation, interactive]);
+  }, [surface, activeTile, orientation, interactive, onOrientationChange]);
 
   useEffect(() => {
-    if (!reveal || !ready) return;
-    camera.position.z = INITIAL_DISTANCE;
+    if (!ready) return;
     if (camera instanceof THREE.PerspectiveCamera && camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -860,11 +922,22 @@ function SphereScene({
     const sphereMaterial = sphereMaterialRef.current;
     if (!group || !sphereMaterial) return;
 
+    if (!reveal) {
+      group.scale.set(1, 1, 1);
+      sphereMaterial.opacity = activeTile !== null ? 0 : 0.48;
+      group.rotation.set(orientation.tilt, orientation.spin, 0);
+      camera.position.z = SCENE_DISTANCE * Math.max(1, size.height / size.width);
+      setRevealComplete(true);
+      return;
+    }
+
+    camera.position.z = INITIAL_DISTANCE;
+
     const controls = animate([
       [group.scale, { x: 1, y: 1, z: 1 }, { duration: revealDuration, ease: REVEAL_EASING }],
       [sphereMaterial, { opacity: 0.48 }, { duration: revealDuration, ease: REVEAL_EASING, at: 0 }],
-      [group.rotation, { x: 0 }, { duration: revealDuration, ease: REVEAL_EASING, at: 0 }],
-      [group.rotation, { y: 0 }, { duration: revealDuration, ease: REVEAL_EASING, at: 0 }],
+      [group.rotation, { x: orientation.tilt }, { duration: revealDuration, ease: REVEAL_EASING, at: 0 }],
+      [group.rotation, { y: orientation.spin }, { duration: revealDuration, ease: REVEAL_EASING, at: 0 }],
       [
         camera.position,
         { z: SCENE_DISTANCE },
@@ -878,18 +951,19 @@ function SphereScene({
     });
 
     return () => controls.stop();
-  }, [camera, fov, reveal, ready, revealDuration]);
+  }, [camera, fov, reveal, ready, revealDuration, orientation, size.height, size.width]);
 
   useEffect(() => {
     if (!revealComplete) return;
     const group = groupRef.current;
+    const sphereMaterial = sphereMaterialRef.current;
     if (!group) return;
 
     const focused = activeTile !== null ? tileLayout[activeTile] ?? null : null;
     animating.current = true;
 
     let spinAngle = group.rotation.y;
-    let tiltAngle = 0;
+    let tiltAngle = focused ? 0 : orientation.targetTilt;
     let zDistance = SCENE_DISTANCE * Math.max(1, size.height / size.width);
     let parallaxX = pointerOffset.current.x * mouseParallax;
     let parallaxY = pointerOffset.current.y * mouseParallax;
@@ -901,6 +975,10 @@ function SphereScene({
       zDistance = focusDistanceFor(focused) - 1;
       parallaxX = 0;
       parallaxY = 0;
+    }
+
+    if (sphereMaterial) {
+      animate(sphereMaterial, { opacity: focused ? 0 : 0.48 }, { duration: focusDuration, ease: FOCUS_EASING });
     }
 
     const controls = animate([
@@ -926,6 +1004,10 @@ function SphereScene({
       orientation.tilt = group.rotation.x - parallax.current.y;
       orientation.targetSpin = orientation.spin;
       orientation.targetTilt = tiltAngle;
+      onOrientationChange?.({
+        spin: orientation.targetSpin,
+        tilt: orientation.targetTilt,
+      });
     });
 
     return () => controls.stop();
@@ -939,6 +1021,7 @@ function SphereScene({
     size,
     focusDuration,
     mouseParallax,
+    onOrientationChange,
   ]);
 
   useFrame((_state, delta) => {
@@ -958,10 +1041,21 @@ function SphereScene({
   });
 
   return (
-    <group rotation-x={1} rotation-y={3} scale={0.5} ref={groupRef} onPointerMissed={onDismiss}>
+    <group
+      rotation-x={reveal ? 1 : orientation.tilt}
+      rotation-y={reveal ? 3 : orientation.spin}
+      scale={reveal ? 0.5 : 1}
+      ref={groupRef}
+      onPointerMissed={onDismiss}
+    >
       <mesh>
         <sphereGeometry args={[0.99, 64, 64]} />
-        <meshBasicMaterial ref={sphereMaterialRef} transparent opacity={0} color={sphereColor} />
+        <meshBasicMaterial
+          ref={sphereMaterialRef}
+          transparent
+          opacity={reveal ? 0 : activeTile !== null ? 0 : 0.48}
+          color={sphereColor}
+        />
       </mesh>
 
       {tileLayout.map((tile, i) => (
@@ -1005,6 +1099,9 @@ function SphereScene({
 export function SphereGallery({
   items,
   className,
+  initialActiveTile = null,
+  initialOrientation = null,
+  onOrientationChange,
   onActiveChange,
   onReady,
   mode,
@@ -1015,12 +1112,21 @@ export function SphereGallery({
 }: SphereGalleryProps) {
   const surface = useRef<ComponentRef<'div'>>(null);
   const { lensBlur, ...sceneProps } = { ...DEFAULT_PROPS, ...rest };
-  const [activeTile, setActiveTile] = useState<number | null>(null);
+  const [activeTile, setActiveTile] = useState<number | null>(() =>
+    initialActiveTile !== null && items.length > 0 && initialActiveTile < items.length
+      ? initialActiveTile
+      : null
+  );
 
   const allyIndex = activeTile === null || items.length === 0 ? null : activeTile % items.length;
 
+  const prevItemsSigRef = useRef<string>(items.map((it) => it.src).join('|'));
   useEffect(() => {
-    setActiveTile(null);
+    const nextSig = items.map((it) => it.src).join('|');
+    if (prevItemsSigRef.current !== nextSig) {
+      prevItemsSigRef.current = nextSig;
+      setActiveTile(null);
+    }
   }, [items]);
 
   const select = useCallback((index: number) => {
@@ -1076,6 +1182,8 @@ export function SphereGallery({
               sources={items.map((image) => image.src)}
               surface={surface}
               activeTile={activeTile}
+              initialOrientation={initialOrientation}
+              onOrientationChange={onOrientationChange}
               onSelect={select}
               onNavigate={setActiveTile}
               onDismiss={dismiss}

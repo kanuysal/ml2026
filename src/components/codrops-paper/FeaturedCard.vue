@@ -34,7 +34,7 @@
     <div class="overflow-hidden">
       <div class="fall flex items-center justify-between" style="gap: 1.5rem;">
         <span class="shift-in font-medium text-[#FAF8F5]" style="font-size: 1.6rem; line-height: 1.2;">
-          {{ title }} <span class="paper-mono opacity-55" style="font-size: 1.1rem; margin-left: 0.6rem;">{{ code }}</span>
+          {{ title }}
         </span>
         <span
           class="shift-out flex shrink-0 items-center justify-center bg-[#FAF8F5] font-medium text-[#0D0D0D]"
@@ -53,7 +53,7 @@ import { ref } from 'vue';
 defineProps<{
   src: string;
   title: string;
-  code: string;
+  code?: string;
   href: string;
   tall?: boolean;
   hasRunway?: boolean;

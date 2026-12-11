@@ -9,8 +9,17 @@ import {
   getSwitchLocalePath,
   getUi,
 } from '../i18n/ui';
-import { translateCoutureTerm, translateFabricList, translateLineLabel } from '../i18n/couture-taxonomy';
-import { getSphereThumbPath, getVisibleProducts, isValidRunwayUrl, siteConfig } from '../lib/couture';
+import {
+  translateCoutureTerm,
+  translateFabricList,
+  translateLineLabel,
+} from '../i18n/couture-taxonomy';
+import {
+  getSphereThumbPath,
+  getVisibleProducts,
+  isValidRunwayUrl,
+  siteConfig,
+} from '../lib/couture';
 import { buildGeneralWhatsappUrl } from '../lib/whatsapp';
 import {
   AtelierSphereApp,
@@ -40,7 +49,8 @@ const items: AtelierGalleryProduct[] = visibleProducts.map((p) => {
     code: p.code,
     title: p.title[locale] || p.title.tr,
     line: p.line,
-    modestCompatible: p.line === 'modest' || p.line === 'both' || p.specs.modestCompatible === true,
+    modestCompatible:
+      p.line === 'modest' || p.line === 'both' || p.specs.modestCompatible === true,
     lineLabel: translateLineLabel(p.line, locale),
     categories: p.categories,
     fabrics: fabricKeys,
@@ -83,13 +93,30 @@ const locales = SUPPORTED_LOCALES.map((loc) => ({
 
 const quoteByLocale: Record<SupportedLocale, string> = {
   tr: 'Her dikişte bir rüya, her detayda asalet. Seçili koleksiyon küresini keşfetmek için sürükleyin, odaklanmak için bir silüete dokunun.',
-  en: 'A dream in every stitch, elegance in every detail. Drag to orbit the category sphere and click any silhouette to open its editorial issue.',
+  en: 'A dream in every stitch, elegance in cada detalle. Drag to orbit the category sphere and click any silhouette to open its editorial issue.',
   es: 'Un sueño en cada puntada, elegancia en cada detalle. Arrastra para girar la esfera y haz clic en cualquier silueta para abrir su revista.',
 };
 
+const domain = siteConfig.brand.domain.replace(/\/$/, '');
 const resolvedTitle = `${ui.collection.title} | ${siteConfig.seo.siteName}`;
 const resolvedDescription = siteConfig.seo.defaultDescription[locale] || '';
-const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
+const canonicalUrl = `${domain}${canonicalPath}`;
+const ogFullImage = `${domain}${siteConfig.seo.ogImage}`;
+const ogFastThumb = `${domain}${getSphereThumbPath(siteConfig.seo.ogImage)}`;
+
+const collectionJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: resolvedTitle,
+  description: resolvedDescription,
+  url: canonicalUrl,
+  inLanguage: meta.hreflang,
+  isPartOf: {
+    '@type': 'WebSite',
+    name: siteConfig.seo.siteName,
+    url: domain,
+  },
+};
 ---
 
 <!doctype html>
@@ -99,27 +126,53 @@ const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{resolvedTitle}</title>
     <meta name="description" content={resolvedDescription} />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="theme-color" content="#FAF8F5" />
     <link rel="canonical" href={canonicalUrl} />
 
     {SUPPORTED_LOCALES.map((loc) => (
       <link
         rel="alternate"
         hreflang={LOCALE_META[loc].hreflang}
-        href={`${siteConfig.brand.domain}${getSwitchLocalePath(canonicalPath, loc)}`}
+        href={`${domain}${getSwitchLocalePath(canonicalPath, loc)}`}
       />
     ))}
-    <link rel="alternate" hreflang="x-default" href={`${siteConfig.brand.domain}${getSwitchLocalePath(canonicalPath, 'tr')}`} />
+    <link
+      rel="alternate"
+      hreflang="x-default"
+      href={`${domain}${getSwitchLocalePath(canonicalPath, 'tr')}`}
+    />
 
+    <!-- Open Graph / WhatsApp / iMessage -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={siteConfig.seo.siteName} />
     <meta property="og:locale" content={meta.ogLocale} />
+    {SUPPORTED_LOCALES.filter((l) => l !== locale).map((altLoc) => (
+      <meta property="og:locale:alternate" content={LOCALE_META[altLoc].ogLocale} />
+    ))}
     <meta property="og:url" content={canonicalUrl} />
     <meta property="og:title" content={resolvedTitle} />
     <meta property="og:description" content={resolvedDescription} />
-    <meta property="og:image" content={`${siteConfig.brand.domain}${siteConfig.seo.ogImage}`} />
+    <meta property="og:image" content={ogFastThumb} />
+    <meta property="og:image:secure_url" content={ogFastThumb} />
+    <meta property="og:image:type" content="image/webp" />
+    <meta property="og:image:width" content="480" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content={resolvedTitle} />
+    <meta property="og:image" content={ogFullImage} />
+
+    <!-- Twitter / X Large Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={resolvedTitle} />
+    <meta name="twitter:description" content={resolvedDescription} />
+    <meta name="twitter:image" content={ogFullImage} />
+    <meta name="twitter:image:alt" content={resolvedTitle} />
+
+    <script type="application/ld+json" set:html={JSON.stringify(collectionJsonLd)} />
 
     <link rel="icon" type="image/png" href="/brand/favicon.png" />
     <link rel="icon" type="image/svg+xml" href="/brand/logo-mark.svg" />
+    <link rel="apple-touch-icon" href="/brand/favicon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -127,7 +180,10 @@ const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
       rel="stylesheet"
     />
   </head>
-  <body class="bg-alabaster text-obsidian antialiased" style="font-family: 'Instrument Sans', 'Plus Jakarta Sans', sans-serif;">
+  <body
+    class="bg-alabaster text-obsidian antialiased"
+    style="font-family: 'Instrument Sans', 'Plus Jakarta Sans', sans-serif;"
+  >
     <AtelierSphereApp
       client:only="react"
       locale={locale}

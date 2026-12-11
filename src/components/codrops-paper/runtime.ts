@@ -26,6 +26,9 @@ const writers = new Set<(ratio: number) => void>();
 const listeners = new Set<(ratio: number) => void>();
 let prevTime = 0;
 
+let lastTouchScrollY = 0;
+let touchVelocity = 0;
+
 const handState: Hand = { x: 0, y: 0, pull: 0 };
 const handX = new Spring(0, { response: 0.28, dampingRatio: 1 });
 const handY = new Spring(0, { response: 0.28, dampingRatio: 1 });
@@ -47,22 +50,43 @@ export function initPaperRuntime() {
     (lenisInstance as unknown as { updateClassName: () => void }).updateClassName = () => {};
   }
 
-  const onMove = (e: PointerEvent) => {
-    if (e.pointerType !== 'mouse') return;
+  const updatePointerTarget = (clientX: number, clientY: number) => {
     if (!handPrimed) {
-      handX.snap(e.clientX);
-      handY.snap(e.clientY);
+      handX.snap(clientX);
+      handY.snap(clientY);
       handPrimed = true;
     }
-    handX.setTarget(e.clientX);
-    handY.setTarget(e.clientY);
+    handX.setTarget(clientX);
+    handY.setTarget(clientY);
     handPull.setTarget(1);
   };
-  const onLeave = () => handPull.setTarget(0);
+
+  const onMove = (e: PointerEvent) => {
+    updatePointerTarget(e.clientX, e.clientY);
+  };
+  const onDown = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') {
+      updatePointerTarget(e.clientX, e.clientY);
+    }
+  };
+  const onUpOrLeave = () => handPull.setTarget(0);
+
   window.addEventListener('pointermove', onMove, { passive: true });
-  document.documentElement.addEventListener('pointerleave', onLeave);
+  window.addEventListener('pointerdown', onDown, { passive: true });
+  window.addEventListener('pointerup', onUpOrLeave, { passive: true });
+  window.addEventListener('pointercancel', onUpOrLeave, { passive: true });
+  document.documentElement.addEventListener('pointerleave', onUpOrLeave);
 
   writers.add((ratio: number) => {
+    if (!mouseMode) {
+      const currentY = getScrollY();
+      const rawDelta = currentY - lastTouchScrollY;
+      lastTouchScrollY = currentY;
+      const instantVel = rawDelta / Math.max(ratio, 0.5);
+      touchVelocity += (instantVel - touchVelocity) * 0.24;
+      if (Math.abs(touchVelocity) < 0.01) touchVelocity = 0;
+    }
+
     if (handX.sleeping && handY.sleeping && handPull.sleeping) return;
     const dt = Math.max(ratio, 0.25) / 60;
     handX.step(dt);
@@ -98,7 +122,7 @@ export const getScroller = (): HTMLElement | null => {
 
 export const getScrollY = (): number => (lenisInstance ? lenisInstance.scroll : getScroller()?.scrollTop ?? 0);
 
-export const getVelocity = (): number => lenisInstance?.velocity ?? 0;
+export const getVelocity = (): number => (lenisInstance ? lenisInstance.velocity : touchVelocity);
 
 export const getHand = (): Readonly<Hand> => handState;
 
@@ -132,8 +156,7 @@ export const onWrite = (fn: (ratio: number) => void) => {
 export const useParallax = () => {
   const on = ref(false);
   onMounted(() => {
-    if (!isMouseMode()) return;
-    const mql = window.matchMedia('(min-width: 650px)');
+    const mql = window.matchMedia('(min-width: 360px)');
     on.value = mql.matches;
     const read = () => {
       on.value = mql.matches;

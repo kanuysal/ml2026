@@ -1,10 +1,64 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BRAND_LOGO_PATH, BRAND_LOGO_VIEWBOX } from '../../lib/brand-logo';
 import { readStoredLine, setActiveCoutureLine, type ActiveCoutureLine } from '../../lib/line-state';
-import { SphereGallery } from './sphere-gallery';
+import { SphereGallery, type SphereOrientationSnapshot } from './sphere-gallery';
 import { TextRoll } from './text-roll';
 import { PlusIcon, useLocalTime } from './ui-primitives';
 import { WebglProvider } from './webgl-provider';
+
+const SPHERE_SESSION_KEY = 'ml_sphere_return_v1';
+
+interface SphereReturnSession {
+  line: ActiveCoutureLine;
+  category: string;
+  fabric: string;
+  runwayOnly: boolean;
+  gridMode: boolean;
+  focusedSlug: string | null;
+  orientation: SphereOrientationSnapshot | null;
+  scrollY: number;
+  returningFromProduct: boolean;
+  ts: number;
+}
+
+function readSphereSession(): SphereReturnSession | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(SPHERE_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SphereReturnSession;
+    if (Date.now() - (parsed.ts || 0) > 1000 * 60 * 30) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeSphereSession(patch: Partial<SphereReturnSession>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const current = readSphereSession() ?? {
+      line: 'classic' as ActiveCoutureLine,
+      category: 'gelinlik',
+      fabric: '',
+      runwayOnly: false,
+      gridMode: false,
+      focusedSlug: null,
+      orientation: null,
+      scrollY: 0,
+      returningFromProduct: false,
+      ts: Date.now(),
+    };
+    const next: SphereReturnSession = {
+      ...current,
+      ...patch,
+      ts: Date.now(),
+    };
+    window.sessionStorage.setItem(SPHERE_SESSION_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export interface AtelierGalleryProduct {
   slug: string;
@@ -71,19 +125,48 @@ export function AtelierSphereApp({
   labels,
 }: AtelierSphereAppProps) {
   const time = useLocalTime();
-  const [activeLine, setActiveLine] = useState<ActiveCoutureLine>(() => readStoredLine('classic'));
+  const initialSession = useMemo(() => readSphereSession(), []);
+  const hasExplicitCategoryParam = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).has('category');
+  }, []);
+
+  const isRestoringFromProduct = Boolean(initialSession?.returningFromProduct);
+
+  const [activeLine, setActiveLine] = useState<ActiveCoutureLine>(() => {
+    if (typeof window !== 'undefined') {
+      const qLine = new URLSearchParams(window.location.search).get('line');
+      if (qLine === 'classic' || qLine === 'modest') return qLine;
+    }
+    if (isRestoringFromProduct && initialSession?.line) return initialSession.line;
+    return readStoredLine('classic');
+  });
+
   const [activeCategory, setActiveCategory] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       const p = new URLSearchParams(window.location.search).get('category');
       if (p) return p;
     }
+    if ((isRestoringFromProduct || !hasExplicitCategoryParam) && initialSession?.category) {
+      return initialSession.category;
+    }
     return categories[0]?.slug ?? 'gelinlik';
   });
-  const [activeFabric, setActiveFabric] = useState<string>('');
-  const [runwayOnly, setRunwayOnly] = useState<boolean>(false);
+
+  const [activeFabric, setActiveFabric] = useState<string>(() =>
+    isRestoringFromProduct ? initialSession?.fabric ?? '' : ''
+  );
+  const [runwayOnly, setRunwayOnly] = useState<boolean>(() =>
+    isRestoringFromProduct ? Boolean(initialSession?.runwayOnly) : false
+  );
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
-  const [gridMode, setGridMode] = useState<boolean>(false);
-  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [gridMode, setGridMode] = useState<boolean>(() =>
+    isRestoringFromProduct ? Boolean(initialSession?.gridMode) : false
+  );
+  const [skipReveal, setSkipReveal] = useState<boolean>(isRestoringFromProduct);
+  const orientationRef = useRef<SphereOrientationSnapshot | null>(
+    isRestoringFromProduct ? initialSession?.orientation ?? null : null
+  );
 
   useEffect(() => {
     const onLineChange = (e: Event) => {
@@ -119,16 +202,6 @@ export function AtelierSphereApp({
     }
   }, [availableCategories, activeCategory]);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams();
-    params.set('line', activeLine);
-    params.set('category', activeCategory);
-    if (activeFabric) params.set('fabric', activeFabric);
-    if (runwayOnly) params.set('runway', '1');
-    window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`);
-  }, [activeLine, activeCategory, activeFabric, runwayOnly]);
-
   const scopedProducts = useMemo(() => {
     return items.filter((p) => {
       if (!matchesLine(p, activeLine)) return false;
@@ -139,11 +212,46 @@ export function AtelierSphereApp({
     });
   }, [items, activeLine, activeCategory, activeFabric, runwayOnly, matchesLine]);
 
+  const restoredIndex = useMemo(() => {
+    if (!isRestoringFromProduct || !initialSession?.focusedSlug) return null;
+    const idx = scopedProducts.findIndex((p) => p.slug === initialSession.focusedSlug);
+    return idx >= 0 ? idx : null;
+  }, [isRestoringFromProduct, initialSession, scopedProducts]);
+
+  const [activeIndex, setActiveIndex] = useState<number | null>(restoredIndex);
+
+  useEffect(() => {
+    if (isRestoringFromProduct) {
+      writeSphereSession({ returningFromProduct: false });
+      if (initialSession?.gridMode && initialSession.scrollY > 0) {
+        requestAnimationFrame(() => window.scrollTo(0, initialSession.scrollY));
+      }
+    }
+  }, [isRestoringFromProduct, initialSession]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams();
+    params.set('line', activeLine);
+    params.set('category', activeCategory);
+    if (activeFabric) params.set('fabric', activeFabric);
+    if (runwayOnly) params.set('runway', '1');
+    window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`);
+
+    writeSphereSession({
+      line: activeLine,
+      category: activeCategory,
+      fabric: activeFabric,
+      runwayOnly,
+      gridMode,
+    });
+  }, [activeLine, activeCategory, activeFabric, runwayOnly, gridMode]);
+
   const sphereItems = useMemo(
     () =>
       scopedProducts.map((p) => ({
         src: p.thumbImage || p.coverImage,
-        alt: `${p.title} (${p.code})`,
+        alt: p.title,
       })),
     [scopedProducts]
   );
@@ -151,7 +259,30 @@ export function AtelierSphereApp({
   const focusedProduct = activeIndex !== null ? scopedProducts[activeIndex] ?? null : null;
   const currentCatMeta = availableCategories.find((c) => c.slug === activeCategory);
 
+  const handleOrientationChange = useCallback((snap: SphereOrientationSnapshot) => {
+    orientationRef.current = snap;
+  }, []);
+
+  const snapshotBeforeProductNavigate = useCallback(
+    (slug: string) => {
+      writeSphereSession({
+        line: activeLine,
+        category: activeCategory,
+        fabric: activeFabric,
+        runwayOnly,
+        gridMode,
+        focusedSlug: slug,
+        orientation: orientationRef.current,
+        scrollY: typeof window !== 'undefined' ? window.scrollY : 0,
+        returningFromProduct: true,
+      });
+    },
+    [activeLine, activeCategory, activeFabric, runwayOnly, gridMode]
+  );
+
   const switchLine = (line: ActiveCoutureLine) => {
+    setSkipReveal(false);
+    orientationRef.current = null;
     setActiveLine(line);
     setActiveCoutureLine(line);
     setActiveIndex(null);
@@ -254,7 +385,7 @@ export function AtelierSphereApp({
         </div>
       </nav>
 
-      {/* EXPANDABLE ATELIER FILTER DRAWER (atelier-ui monochrome grammar) */}
+      {/* EXPANDABLE ATELIER FILTER DRAWER */}
       {drawerOpen && (
         <aside
           data-lenis-prevent
@@ -309,6 +440,8 @@ export function AtelierSphereApp({
                   key={cat.slug}
                   type="button"
                   onClick={() => {
+                    setSkipReveal(false);
+                    orientationRef.current = null;
                     setActiveCategory(cat.slug);
                     setActiveIndex(null);
                     setDrawerOpen(false);
@@ -340,6 +473,8 @@ export function AtelierSphereApp({
                 id="atelier-fabric"
                 value={activeFabric}
                 onChange={(e) => {
+                  setSkipReveal(false);
+                  orientationRef.current = null;
                   setActiveFabric(e.target.value);
                   setActiveIndex(null);
                 }}
@@ -360,6 +495,8 @@ export function AtelierSphereApp({
                 type="checkbox"
                 checked={runwayOnly}
                 onChange={(e) => {
+                  setSkipReveal(false);
+                  orientationRef.current = null;
                   setRunwayOnly(e.target.checked);
                   setActiveIndex(null);
                 }}
@@ -378,6 +515,10 @@ export function AtelierSphereApp({
               <SphereGallery
                 key={`${activeLine}-${activeCategory}-${activeFabric}-${runwayOnly}`}
                 lensBlur={0.55}
+                reveal={!skipReveal}
+                initialActiveTile={restoredIndex}
+                initialOrientation={orientationRef.current}
+                onOrientationChange={handleOrientationChange}
                 items={sphereItems}
                 onActiveChange={setActiveIndex}
                 className="fixed inset-0"
@@ -414,25 +555,25 @@ export function AtelierSphereApp({
             </h1>
           )}
 
-          {/* BOTTOM QUOTE OR FOCUSED GOWN SELECTION HUD */}
+          {/* BOTTOM QUOTE OR FOCUSED GOWN SELECTION HUD (NO SKU CODE SHOWN) */}
           <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-30 pt-16 pb-5 bg-gradient-to-t from-[#FAF8F5] via-[#FAF8F5]/80 to-transparent px-4">
             {focusedProduct ? (
               <div className="pointer-events-auto mx-auto flex max-w-2xl flex-col sm:flex-row sm:items-center justify-between gap-4 border border-[#0D0D0D] bg-[#FAF8F5]/95 px-5 py-4 backdrop-blur-md">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2 font-mono text-[10px] tracking-[0.18em]">
-                    <span className="opacity-65">{focusedProduct.code}</span>
-                    {focusedProduct.hasRunway && (
+                  {focusedProduct.hasRunway && (
+                    <div className="mb-1 flex items-center gap-2 font-mono text-[10px] tracking-[0.18em]">
                       <span className="bg-[#C5A880] px-2 py-0.5 text-[#0D0D0D]">
                         ▶ {labels.runwayBadge}
                       </span>
-                    )}
-                  </div>
-                  <h2 className="mt-1 font-serif text-2xl sm:text-3xl tracking-[0.04em] truncate">
+                    </div>
+                  )}
+                  <h2 className="font-serif text-2xl sm:text-3xl tracking-[0.04em] truncate">
                     {focusedProduct.title}
                   </h2>
                 </div>
                 <a
                   href={focusedProduct.url}
+                  onClick={() => snapshotBeforeProductNavigate(focusedProduct.slug)}
                   className="shrink-0 border border-[#0D0D0D] bg-[#0D0D0D] px-5 py-3 font-mono text-[11px] tracking-[0.2em] text-[#FAF8F5] hover:bg-[#C5A880] hover:text-[#0D0D0D] transition-colors"
                 >
                   {labels.openMagazine} ↗
@@ -454,6 +595,7 @@ export function AtelierSphereApp({
             <a
               key={p.slug}
               href={p.url}
+              onClick={() => snapshotBeforeProductNavigate(p.slug)}
               className="group border border-[rgba(13,13,13,0.14)] bg-[#F3EFEA] flex flex-col hover:border-[#0D0D0D] transition-colors"
             >
               <div className="relative aspect-[3/4] overflow-hidden">
@@ -471,7 +613,6 @@ export function AtelierSphereApp({
               </div>
               <div className="p-3 border-t border-[rgba(13,13,13,0.12)] flex items-baseline justify-between gap-2">
                 <span className="font-serif text-lg truncate">{p.title}</span>
-                <span className="font-mono text-[10px] opacity-60 shrink-0">{p.code}</span>
               </div>
             </a>
           ))}

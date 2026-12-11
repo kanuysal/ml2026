@@ -5,7 +5,7 @@
     :pad="pad"
     :tick="onTick"
   >
-    <gl-fluid v-if="fluid" mode="text" :size="0.08" />
+    <gl-fluid v-if="fluid" mode="text" :size="fluidSize" />
 
     <site-paper />
 
@@ -147,6 +147,7 @@ const props = defineProps<CodropsHomeProps>();
 initPaperRuntime();
 const mouse = isMouseMode();
 const fluid = ref(false);
+const fluidSize = mouse ? 0.08 : 0.065;
 const pad = ref(mouse ? 0 : Math.round(window.innerHeight * 0.25));
 const gl = useDomGl();
 
@@ -188,7 +189,7 @@ const onLineEvent = (e: Event) => {
 let cleanupResize: (() => void) | null = null;
 
 onMounted(() => {
-  fluid.value = mouse;
+  fluid.value = true;
   window.addEventListener('ml:line-change', onLineEvent);
   void document.fonts?.ready.then(() => {
     window.dispatchEvent(new Event('resize'));

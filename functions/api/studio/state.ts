@@ -25,11 +25,30 @@ export const onRequestGet: PagesFunction<StudioEnv> = async ({ request, env }) =
   }
 
   try {
-    const [col, cfg, mediaFiles] = await Promise.all([
+    const [col, cfg, repoMediaFiles, thumbFiles] = await Promise.all([
       readGithubJsonFile(env, 'src/data/collection.json'),
       readGithubJsonFile(env, 'src/data/site-config.json'),
-      listGithubDirectoryFiles(env, 'public/uploads/couture'),
+      listGithubDirectoryFiles(env, 'public/uploads/couture').catch(() => [] as string[]),
+      listGithubDirectoryFiles(env, 'public/uploads/couture/thumbs').catch(() => [] as string[]),
     ]);
+
+    const mediaSet = new Set<string>(repoMediaFiles);
+    if (Array.isArray(col.content)) {
+      for (const rawItem of col.content as Array<{ coverImage?: unknown; gallery?: unknown }>) {
+        if (typeof rawItem.coverImage === 'string' && rawItem.coverImage.startsWith('/uploads/couture/')) {
+          const fname = rawItem.coverImage.split('/').pop();
+          if (fname) mediaSet.add(fname);
+        }
+        if (Array.isArray(rawItem.gallery)) {
+          for (const g of rawItem.gallery) {
+            if (typeof g === 'string' && g.startsWith('/uploads/couture/')) {
+              const fname = g.split('/').pop();
+              if (fname) mediaSet.add(fname);
+            }
+          }
+        }
+      }
+    }
 
     return jsonResponse({
       ok: true,
@@ -37,7 +56,8 @@ export const onRequestGet: PagesFunction<StudioEnv> = async ({ request, env }) =
       githubConfigured: true,
       collection: col.content,
       config: cfg.content,
-      mediaFiles,
+      mediaFiles: Array.from(mediaSet).sort(),
+      thumbFiles,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'GitHub read error';

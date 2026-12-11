@@ -20,40 +20,40 @@ const COPY: Record<
   tr: {
     activePrefix: 'ARAMA AKTİF',
     allModels: 'KOLEKSİYON ARAMA',
-    placeholder: 'Model adı, kod (ML...), dantel, tesettür, nişanlık...',
+    placeholder: 'Model adı, dantel, tesettür, nişanlık, kınalık...',
     close: 'ESC / ✕',
     noResults: 'Eşleşen tasarım bulunamadı.',
     modestTag: 'TESETTÜR',
     classicTag: 'KLASİK',
     bothTag: 'KLASİK · TESETTÜR',
     runwayTag: '▶ RUNWAY',
-    hint: 'Model kodu, silüet, kumaş veya kategori ile anında filtreleyin.',
+    hint: 'Model adı, silüet, kumaş veya kategori ile anında filtreleyin.',
     modelWord: 'MODEL',
   },
   en: {
     activePrefix: 'SEARCH ACTIVE',
     allModels: 'COLLECTION SEARCH',
-    placeholder: 'Gown name, code (ML...), lace, modest, engagement...',
+    placeholder: 'Gown name, lace, modest, engagement, evening...',
     close: 'ESC / ✕',
     noResults: 'No matching couture silhouettes found.',
     modestTag: 'MODEST',
     classicTag: 'CLASSIC',
     bothTag: 'CLASSIC · MODEST',
     runwayTag: '▶ RUNWAY',
-    hint: 'Filter instantly by model code, fabric, silhouette, or category.',
+    hint: 'Filter instantly by model name, fabric, silhouette, or category.',
     modelWord: 'GOWNS',
   },
   es: {
     activePrefix: 'BÚSQUEDA ACTIVA',
     allModels: 'BUSCAR COLECCIÓN',
-    placeholder: 'Modelo, código (ML...), encaje, modesto, compromiso...',
+    placeholder: 'Modelo, encaje, modesto, compromiso, alta costura...',
     close: 'ESC / ✕',
     noResults: 'No se encontraron siluetas coincidentes.',
     modestTag: 'MODESTO',
     classicTag: 'CLÁSICO',
     bothTag: 'CLÁSICO · MODESTO',
     runwayTag: '▶ RUNWAY',
-    hint: 'Filtra al instante por código, tejido, silueta o categoría.',
+    hint: 'Filtra al instante por modelo, tejido, silueta o categoría.',
     modelWord: 'MODELOS',
   },
 };
@@ -305,10 +305,7 @@ class SpotlightSearchController {
                   ${item.hasVideo ? `<span style="position:absolute;top:6px;right:6px;background:#C5A880;color:#0D0D0D;padding:2px 6px;font-family:'JetBrains Mono','Sometype Mono',monospace;font-size:9px;letter-spacing:0.12em;">${escapeHtml(c.runwayTag)}</span>` : ''}
                 </div>
                 <div style="padding:10px;border-top:1px solid rgba(13,13,13,0.12);display:flex;flex-direction:column;gap:4px;">
-                  <div style="display:flex;align-items:baseline;justify-content:space-between;gap:6px;">
-                    <span style="font-family:'Cormorant Garamond',Georgia,serif;font-size:16px;font-weight:600;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(title)}</span>
-                    <span style="font-family:'JetBrains Mono','Sometype Mono',monospace;font-size:10px;opacity:0.65;flex-shrink:0;">${escapeHtml(item.code)}</span>
-                  </div>
+                  <span style="font-family:'Cormorant Garamond',Georgia,serif;font-size:16px;font-weight:600;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(title)}</span>
                   <span style="font-family:'JetBrains Mono','Sometype Mono',monospace;font-size:9px;letter-spacing:0.12em;color:#8a6d43;">${escapeHtml(lineLabel)}</span>
                 </div>
               </a>

@@ -13,7 +13,14 @@ import {
   getSwitchLocalePath,
   getUi,
 } from '../i18n/ui';
-import { getCategoriesForLine, getSmartShowcaseProducts, getVisibleProducts, isValidRunwayUrl, siteConfig } from '../lib/couture';
+import {
+  getCategoriesForLine,
+  getSmartShowcaseProducts,
+  getSphereThumbPath,
+  getVisibleProducts,
+  isValidRunwayUrl,
+  siteConfig,
+} from '../lib/couture';
 import { buildGeneralWhatsappUrl } from '../lib/whatsapp';
 import rawCollection from '../data/collection.json';
 import type { CoutureProduct, SupportedLocale } from '../types/couture';
@@ -49,7 +56,10 @@ const modestFeatured = mapShowcase(getSmartShowcaseProducts(allProducts, 'modest
 const mapCats = (cats: ReturnType<typeof getCategoriesForLine>, line: 'classic' | 'modest') =>
   cats.map(({ definition, count, previewImage }) => ({
     slug: definition.slug,
-    label: line === 'modest' ? definition.modestLabel?.[locale] || definition.label[locale] : definition.label[locale],
+    label:
+      line === 'modest'
+        ? definition.modestLabel?.[locale] || definition.label[locale]
+        : definition.label[locale],
     count,
     previewImage,
     href: getGalleryPath(locale, definition.slug, line),
@@ -64,76 +74,92 @@ const locales = SUPPORTED_LOCALES.map((loc) => ({
 
 const whatsappUrl = buildGeneralWhatsappUrl(locale);
 
-const quotesByLocale: Record<SupportedLocale, Array<{ quote: string; badge: string; image: string }>> = {
+const quotesByLocale: Record<
+  SupportedLocale,
+  Array<{ quote: string; badge: string; image: string }>
+> = {
   tr: [
     {
-      quote: 'O kadar çok yer gezdikten sonra Mina Lidya girdiğimiz son mağazaydı. Aradığım her şeyi burada buldum; Aslı ve Kevser Hanım çok içtendiler.',
+      quote:
+        'O kadar çok yer gezdikten sonra Mina Lidya girdiğimiz son mağazaydı. Aradığım her şeyi burada buldum; Aslı ve Kevser Hanım çok içtendiler.',
       badge: 'DOĞRULANMIŞ GOOGLE YORUMU',
-      image: classicVisible[0]?.coverImage ?? '/uploads/couture/leona-01.webp',
+      image: classicVisible[0]?.coverImage ?? '/uploads/couture/veronica-gelinlik-01.webp',
     },
     {
-      quote: 'Gelinlikleriniz bir elbise kadar rahat, çok şık ve kaliteli. En özel günümü bir peri masalı gibi geçirdim.',
+      quote:
+        'Gelinlikleriniz bir elbise kadar rahat, çok şık ve kaliteli. En özel günümü bir peri masalı gibi geçirdim.',
       badge: 'DOĞRULANMIŞ GOOGLE YORUMU',
       image: modestVisible[0]?.coverImage ?? '/uploads/couture/sevillana-01.webp',
     },
     {
-      quote: 'Denediğim ilk kıyafetler üzerime tam oturdu. Kevser Hanım beni sadece bir bakışta anladı.',
+      quote:
+        'Denediğim ilk kıyafetler üzerime tam oturdu. Kevser Hanım beni sadece bir bakışta anladı.',
       badge: 'DOĞRULANMIŞ GOOGLE YORUMU',
-      image: classicVisible[1]?.coverImage ?? '/uploads/couture/leona-01.webp',
+      image: classicVisible[1]?.coverImage ?? '/uploads/couture/veronica-gelinlik-01.webp',
     },
     {
-      quote: 'İçeri adım attığım andan itibaren enerjilerini hissettim. Kumaşından kalıbına kadar her şey tam hayalimdeki gibiydi.',
+      quote:
+        'İçeri adım attığım andan itibaren enerjilerini hissettim. Kumaşından kalıbına kadar her şey tam hayalimdeki gibiydi.',
       badge: 'DOĞRULANMIŞ GOOGLE YORUMU',
       image: modestVisible[1]?.coverImage ?? '/uploads/couture/sevillana-01.webp',
     },
   ],
   en: [
     {
-      quote: 'After visiting so many boutiques, Mina Lidya was the last studio we stepped into. Everything I dreamed of was waiting right there.',
+      quote:
+        'After visiting so many boutiques, Mina Lidya was the last studio we stepped into. Everything I dreamed of was waiting right there.',
       badge: 'VERIFIED GOOGLE REVIEW',
-      image: classicVisible[0]?.coverImage ?? '/uploads/couture/leona-01.webp',
+      image: classicVisible[0]?.coverImage ?? '/uploads/couture/veronica-gelinlik-01.webp',
     },
     {
-      quote: 'Your gowns feel as effortless as a silk dress yet hold architectural couture structure. Thank you for an unforgettable wedding day.',
+      quote:
+        'Your gowns feel as effortless as a silk dress yet hold architectural couture structure. Thank you for an unforgettable wedding day.',
       badge: 'VERIFIED GOOGLE REVIEW',
       image: modestVisible[0]?.coverImage ?? '/uploads/couture/sevillana-01.webp',
     },
     {
-      quote: 'The very first silhouettes I tried fit as though sculpted on me. Every stitch and lace appliqué felt deeply personal.',
+      quote:
+        'The very first silhouettes I tried fit as though sculpted on me. Every stitch and lace appliqué felt deeply personal.',
       badge: 'VERIFIED GOOGLE REVIEW',
-      image: classicVisible[1]?.coverImage ?? '/uploads/couture/leona-01.webp',
+      image: classicVisible[1]?.coverImage ?? '/uploads/couture/veronica-gelinlik-01.webp',
     },
     {
-      quote: 'From virtual fitting measurements to delivery, the craftsmanship and care exceeded every expectation.',
+      quote:
+        'From virtual fitting measurements to delivery, the craftsmanship and care exceeded every expectation.',
       badge: 'VERIFIED GOOGLE REVIEW',
       image: modestVisible[1]?.coverImage ?? '/uploads/couture/sevillana-01.webp',
     },
   ],
   es: [
     {
-      quote: 'Después de recorrer tantas boutiques, Mina Lidya fue el último atelier al que entramos. Encontré exactamente el vestido de mis sueños.',
+      quote:
+        'Después de recorrer tantas boutiques, Mina Lidya fue el último atelier al que entramos. Encontré exactamente el vestido de mis sueños.',
       badge: 'RESEÑA VERIFICADA DE GOOGLE',
-      image: classicVisible[0]?.coverImage ?? '/uploads/couture/leona-01.webp',
+      image: classicVisible[0]?.coverImage ?? '/uploads/couture/veronica-gelinlik-01.webp',
     },
     {
-      quote: 'Vestidos tan cómodos como la seda y con una arquitectura de alta costura impecable. Un día verdaderamente inolvidable.',
+      quote:
+        'Vestidos tan cómodos como la seda y con una arquitectura de alta costura impecable. Un día verdaderamente inolvidable.',
       badge: 'RESEÑA VERIFICADA DE GOOGLE',
       image: modestVisible[0]?.coverImage ?? '/uploads/couture/sevillana-01.webp',
     },
     {
-      quote: 'Desde el primer momento entendieron mi silueta y estilo. Cada encaje y detalle fue cuidado al milímetro.',
+      quote:
+        'Desde el primer momento entendieron mi silueta y estilo. Cada encaje y detalle fue cuidado al milímetro.',
       badge: 'RESEÑA VERIFICADA DE GOOGLE',
-      image: classicVisible[1]?.coverImage ?? '/uploads/couture/leona-01.webp',
+      image: classicVisible[1]?.coverImage ?? '/uploads/couture/veronica-gelinlik-01.webp',
     },
     {
-      quote: 'La confección a medida desde Valencia y Bursa superó todas mis expectativas.',
+      quote:
+        'La confección a medida desde Valencia y Bursa superó todas mis expectativas.',
       badge: 'RESEÑA VERIFICADA DE GOOGLE',
       image: modestVisible[1]?.coverImage ?? '/uploads/couture/sevillana-01.webp',
     },
   ],
 };
 
-const showrooms = locale === 'tr' ? siteConfig.showrooms : [...siteConfig.showrooms].reverse();
+const showrooms =
+  locale === 'tr' ? siteConfig.showrooms : [...siteConfig.showrooms].reverse();
 
 const footerGroups: CodropsHomeProps['footerGroups'] = [
   {
@@ -156,7 +182,11 @@ const footerGroups: CodropsHomeProps['footerGroups'] = [
     links: [
       { label: 'Instagram', href: siteConfig.socials.instagram, external: true },
       { label: 'Facebook', href: siteConfig.socials.facebook, external: true },
-      { label: showrooms[0]?.email ?? 'store@minalidya.com', href: `mailto:${showrooms[0]?.email ?? 'store@minalidya.com'}`, external: true },
+      {
+        label: showrooms[0]?.email ?? 'store@minalidya.com',
+        href: `mailto:${showrooms[0]?.email ?? 'store@minalidya.com'}`,
+        external: true,
+      },
     ],
   },
 ];
@@ -166,8 +196,11 @@ const paperProps: CodropsHomeProps = {
   homePath: getLocalizedPath(locale, '/'),
   galleryBase: getGalleryPath(locale),
   whatsappUrl,
-  reviewsUrl: siteConfig.socials.googleReviews ?? 'https://g.page/r/CZAEx6Z8bihPEAE',
-  writeReviewUrl: siteConfig.socials.googleReviewWrite ?? 'https://g.page/r/CZAEx6Z8bihPEAE/review',
+  reviewsUrl:
+    siteConfig.socials.googleReviews ?? 'https://g.page/r/CZAEx6Z8bihPEAE',
+  writeReviewUrl:
+    siteConfig.socials.googleReviewWrite ??
+    'https://g.page/r/CZAEx6Z8bihPEAE/review',
   locales,
   classicCount: classicVisible.length,
   modestCount: modestVisible.length,
@@ -179,8 +212,14 @@ const paperProps: CodropsHomeProps = {
   footerGroups,
   copy: {
     nav: {
-      featured: locale === 'tr' ? 'Vitrin' : locale === 'es' ? 'Destacados' : 'Featured',
-      categories: locale === 'tr' ? 'Kategoriler' : locale === 'es' ? 'Categorías' : 'Categories',
+      featured:
+        locale === 'tr' ? 'Vitrin' : locale === 'es' ? 'Destacados' : 'Featured',
+      categories:
+        locale === 'tr'
+          ? 'Kategoriler'
+          : locale === 'es'
+            ? 'Categorías'
+            : 'Categories',
       sphere: ui.nav.collection,
       classic: ui.nav.classic,
       modest: ui.nav.modest,
@@ -188,25 +227,102 @@ const paperProps: CodropsHomeProps = {
       search: locale === 'tr' ? 'ARA' : locale === 'es' ? 'BUSCAR' : 'SEARCH',
     },
     heroSubline: ui.hero.eyebrow,
-    featuredMarquee: locale === 'tr' ? 'Öne Çıkan Silüetler' : locale === 'es' ? 'Siluetas Destacadas' : 'Featured Couture',
+    featuredMarquee:
+      locale === 'tr'
+        ? 'Öne Çıkan Silüetler'
+        : locale === 'es'
+          ? 'Siluetas Destacadas'
+          : 'Featured Couture',
     runwayLabel: ui.collection.runwayBadge,
     categoriesEyebrow: `02 // ${ui.hero.categoriesEyebrow}`,
-    categoriesHeadline: locale === 'tr' ? 'Valencia’dan Bursa’ya\nCouture Mirası.' : locale === 'es' ? 'De Valencia a Bursa\nLegado Couture.' : 'Couture Heritage\nfrom Valencia to Bursa.',
+    categoriesHeadline:
+      locale === 'tr'
+        ? 'Valencia’dan Bursa’ya\nCouture Mirası.'
+        : locale === 'es'
+          ? 'De Valencia a Bursa\nLegado Couture.'
+          : 'Couture Heritage\nfrom Valencia to Bursa.',
     categoriesDescription: ui.hero.heritageBody,
     scriptSlogan: ui.hero.scriptSlogan,
     categoriesCta: ui.hero.ctaPrimary,
-    testimonialsEyebrow: locale === 'tr' ? 'DOĞRULANMIŞ GOOGLE YORUMLARI' : locale === 'es' ? 'RESEÑAS DE GOOGLE' : 'VERIFIED GOOGLE REVIEWS',
-    testimonialsMarquee: locale === 'tr' ? 'Gelinlerimizin Hikayeleri' : locale === 'es' ? 'Historias de Novias' : 'Bridal Confessions',
-    readAllReviewsLabel: locale === 'tr' ? 'Tüm Yorumları Gör' : locale === 'es' ? 'Ver Todas las Reseñas' : 'Read All Reviews',
-    writeReviewLabel: locale === 'tr' ? 'Deneyiminizi Paylaşın' : locale === 'es' ? 'Escribir una Reseña' : 'Write a Review',
+    testimonialsEyebrow:
+      locale === 'tr'
+        ? 'DOĞRULANMIŞ GOOGLE YORUMLARI'
+        : locale === 'es'
+          ? 'RESEÑAS DE GOOGLE'
+          : 'VERIFIED GOOGLE REVIEWS',
+    testimonialsMarquee:
+      locale === 'tr'
+        ? 'Gelinlerimizin Hikayeleri'
+        : locale === 'es'
+          ? 'Historias de Novias'
+          : 'Bridal Confessions',
+    readAllReviewsLabel:
+      locale === 'tr'
+        ? 'Tüm Yorumları Gör'
+        : locale === 'es'
+          ? 'Ver Todas las Reseñas'
+          : 'Read All Reviews',
+    writeReviewLabel:
+      locale === 'tr'
+        ? 'Deneyiminizi Paylaşın'
+        : locale === 'es'
+          ? 'Escribir una Reseña'
+          : 'Write a Review',
     heritageLine: siteConfig.brand.tagline[locale],
     rightsLine: ui.footer.rights,
   },
 };
 
+const domain = siteConfig.brand.domain.replace(/\/$/, '');
 const resolvedTitle = siteConfig.seo.defaultTitle[locale] || siteConfig.brand.name;
 const resolvedDescription = siteConfig.seo.defaultDescription[locale] || '';
-const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
+const canonicalUrl = `${domain}${canonicalPath === '/' ? '' : canonicalPath}`;
+const ogFullImage = `${domain}${siteConfig.seo.ogImage}`;
+const ogFastThumb = `${domain}${getSphereThumbPath(siteConfig.seo.ogImage)}`;
+
+const homeJsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'ClothingStore',
+      '@id': `${domain}/#organization`,
+      name: siteConfig.brand.name,
+      legalName: siteConfig.brand.legalName,
+      url: domain,
+      logo: `${domain}/brand/favicon.png`,
+      image: ogFullImage,
+      description: resolvedDescription,
+      telephone: showrooms[0]?.displayPhone || '+90 542 113 1641',
+      email: showrooms[0]?.email || 'store@minalidya.com',
+      priceRange: '$$$',
+      sameAs: [
+        siteConfig.socials.instagram,
+        siteConfig.socials.facebook,
+        siteConfig.socials.googleReviews,
+      ].filter(Boolean),
+      department: siteConfig.showrooms.map((s) => ({
+        '@type': 'ClothingStore',
+        name: `${siteConfig.brand.name} — ${s.city}`,
+        telephone: s.displayPhone,
+        email: s.email,
+        address: {
+          '@type': 'PostalAddress',
+          streetAddress: s.address,
+          addressLocality: s.city,
+          addressCountry: s.country === 'Spain' ? 'ES' : 'TR',
+        },
+      })),
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${domain}/#website`,
+      url: domain,
+      name: siteConfig.seo.siteName,
+      inLanguage: ['tr-TR', 'en', 'es-ES'],
+      publisher: { '@id': `${domain}/#organization` },
+    },
+  ],
+};
 ---
 
 <!doctype html>
@@ -216,27 +332,49 @@ const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{resolvedTitle}</title>
     <meta name="description" content={resolvedDescription} />
-    <link rel="canonical" href={canonicalUrl} />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="theme-color" content="#FAF8F5" />
+    <link rel="canonical" href={canonicalUrl || `${domain}/`} />
 
     {SUPPORTED_LOCALES.map((loc) => (
       <link
         rel="alternate"
         hreflang={LOCALE_META[loc].hreflang}
-        href={`${siteConfig.brand.domain}${getSwitchLocalePath(canonicalPath, loc)}`}
+        href={`${domain}${getSwitchLocalePath(canonicalPath, loc)}`}
       />
     ))}
-    <link rel="alternate" hreflang="x-default" href={siteConfig.brand.domain} />
+    <link rel="alternate" hreflang="x-default" href={`${domain}/`} />
 
+    <!-- Open Graph / WhatsApp / iMessage -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={siteConfig.seo.siteName} />
     <meta property="og:locale" content={meta.ogLocale} />
-    <meta property="og:url" content={canonicalUrl} />
+    {SUPPORTED_LOCALES.filter((l) => l !== locale).map((altLoc) => (
+      <meta property="og:locale:alternate" content={LOCALE_META[altLoc].ogLocale} />
+    ))}
+    <meta property="og:url" content={canonicalUrl || `${domain}/`} />
     <meta property="og:title" content={resolvedTitle} />
     <meta property="og:description" content={resolvedDescription} />
-    <meta property="og:image" content={`${siteConfig.brand.domain}${siteConfig.seo.ogImage}`} />
+    <meta property="og:image" content={ogFastThumb} />
+    <meta property="og:image:secure_url" content={ogFastThumb} />
+    <meta property="og:image:type" content="image/webp" />
+    <meta property="og:image:width" content="480" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content={resolvedTitle} />
+    <meta property="og:image" content={ogFullImage} />
+
+    <!-- Twitter / X Large Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={resolvedTitle} />
+    <meta name="twitter:description" content={resolvedDescription} />
+    <meta name="twitter:image" content={ogFullImage} />
+    <meta name="twitter:image:alt" content={resolvedTitle} />
+
+    <script type="application/ld+json" set:html={JSON.stringify(homeJsonLd)} />
 
     <link rel="icon" type="image/png" href="/brand/favicon.png" />
     <link rel="icon" type="image/svg+xml" href="/brand/logo-mark.svg" />
+    <link rel="apple-touch-icon" href="/brand/favicon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

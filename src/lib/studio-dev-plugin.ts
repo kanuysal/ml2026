@@ -69,21 +69,47 @@ export function studioDevPlugin(): Plugin {
           }
 
           if (urlPath === '/api/studio/state' && req.method === 'GET') {
-            const [colRaw, cfgRaw, dirEntries] = await Promise.all([
+            const [colRaw, cfgRaw, dirEntries, thumbEntries] = await Promise.all([
               fs.readFile(COLLECTION_PATH, 'utf8'),
               fs.readFile(CONFIG_PATH, 'utf8'),
-              fs.readdir(UPLOADS_DIR).catch(() => []),
+              fs.readdir(UPLOADS_DIR).catch(() => [] as string[]),
+              fs.readdir(THUMBS_DIR).catch(() => [] as string[]),
             ]);
-            const mediaFiles = dirEntries
+
+            const parsedCol = JSON.parse(colRaw) as Array<{
+              coverImage?: string;
+              gallery?: string[];
+            }>;
+
+            const mediaSet = new Set<string>(
+              dirEntries.filter((name) => /\.(webp|jpe?g|png)$/i.test(name))
+            );
+            for (const item of parsedCol) {
+              if (item.coverImage?.startsWith('/uploads/couture/')) {
+                const f = item.coverImage.split('/').pop();
+                if (f) mediaSet.add(f);
+              }
+              for (const g of item.gallery ?? []) {
+                if (g.startsWith('/uploads/couture/')) {
+                  const f = g.split('/').pop();
+                  if (f) mediaSet.add(f);
+                }
+              }
+            }
+
+            const mediaFiles = Array.from(mediaSet).sort();
+            const thumbFiles = thumbEntries
               .filter((name) => /\.(webp|jpe?g|png)$/i.test(name))
               .sort();
+
             sendJson(res, 200, {
               ok: true,
               mode: 'local',
               githubConfigured: false,
-              collection: JSON.parse(colRaw),
+              collection: parsedCol,
               config: JSON.parse(cfgRaw),
               mediaFiles,
+              thumbFiles,
             });
             return;
           }
@@ -159,7 +185,6 @@ export function studioDevPlugin(): Plugin {
               return;
             }
 
-            // Server-side guard: verify zero products in collection.json still reference these files
             const colRaw = await fs.readFile(COLLECTION_PATH, 'utf8');
             const parsed = JSON.parse(colRaw) as Array<{ coverImage?: string; gallery?: string[] }>;
             const stillReferenced = new Set<string>();

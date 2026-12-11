@@ -29,12 +29,20 @@ const SPREAD_OVERSCAN = 0.27975
 export function framingFor(layout: Layout, aspect: number): Framing {
   const k = aspect / REFERENCE_ASPECT
   if (layout === 'spread') {
-    const box = { x: -1, y: -aspect / 2, width: 2, height: aspect }
+    const padX = 0.14
+    const padY = 0.14 * aspect
+    const box = {
+      x: -1 - padX,
+      y: -aspect / 2 - padY,
+      width: 2 + padX * 2,
+      height: aspect + padY * 2,
+    }
+    const baseBox = { x: -1, y: -aspect / 2, width: 2, height: aspect }
     const view = {
-      x: box.x - SPREAD_OVERSCAN * box.width,
-      y: box.y - SPREAD_OVERSCAN * box.height,
-      width: box.width * (1 + 2 * SPREAD_OVERSCAN),
-      height: box.height * (1 + 2 * SPREAD_OVERSCAN),
+      x: baseBox.x - SPREAD_OVERSCAN * baseBox.width,
+      y: baseBox.y - SPREAD_OVERSCAN * baseBox.height,
+      width: baseBox.width * (1 + 2 * SPREAD_OVERSCAN),
+      height: baseBox.height * (1 + 2 * SPREAD_OVERSCAN),
     }
     const distance = view.height / 2 / Math.tan((20 * Math.PI) / 180) // 40° fov
     return {
@@ -47,16 +55,30 @@ export function framingFor(layout: Layout, aspect: number): Framing {
     }
   }
 
-  // One page, with a strip left of the spine for turning back and room above and below.
-  // Mid-turn a page rolls round the spine as far as x ≈ -1.06 (measured with the fold
-  // fully tilted), so the view reaches past that.
-  const box = { x: -0.34, y: -1.2 * k, width: 1.56, height: 2.4 * k }
-  const view = { x: -1.15, y: box.y, width: box.x + box.width + 1.15, height: box.height }
+  // Mobile single-page portrait framing:
+  // The physical sheet occupies x in [0, 1] (with a slight spine roll bulge on the left at x ≈ -0.08
+  // and right pile/push margin up to x ≈ 1.06). Setting `box` tightly around [-0.08..1.06] centers
+  // the magazine across ~90% of the mobile screen width when `bleed: true`, while `view` still extends
+  // to x = -1.15 so turning pages curl freely across the screen without clipping!
+  const boxHeight = aspect * 1.12
+  const box = {
+    x: -0.08,
+    y: -boxHeight / 2,
+    width: 1.14,
+    height: boxHeight,
+  }
+  const viewHeight = Math.max(2.2 * k, boxHeight * 1.24)
+  const view = {
+    x: -1.15,
+    y: -viewHeight / 2,
+    width: 1.15 + 1.12,
+    height: viewHeight,
+  }
   return {
     box,
     view,
-    eye: { x: box.x + box.width / 2, y: 0 },
-    distance: 3.1 * k,
+    eye: { x: 0.49, y: 0 },
+    distance: 2.85 * k,
     dragWidth: box.width,
     shadow: { left: -1.1, right: 1.1, top: 0.8 * k, bottom: -0.8 * k },
   }
@@ -64,7 +86,10 @@ export function framingFor(layout: Layout, aspect: number): Framing {
 
 /** The plain view: just the pages, centred, with nothing around them. */
 export function plainFramingFor(layout: Layout, aspect: number): Framing {
-  const box = layout === 'spread' ? { x: -1, y: -aspect / 2, width: 2, height: aspect } : { x: 0, y: -aspect / 2, width: 1, height: aspect }
+  const box =
+    layout === 'spread'
+      ? { x: -1, y: -aspect / 2, width: 2, height: aspect }
+      : { x: 0, y: -aspect / 2, width: 1, height: aspect }
   return {
     box,
     view: box,
@@ -83,7 +108,6 @@ export interface Fit {
   /** Where the box lands, in px relative to the root. */
   box: Rect
   /** Height the root needs when its container has no height of its own. */
-  height: number
 }
 
 /**
@@ -91,9 +115,15 @@ export interface Fit {
  * of the view spills past it; without, the whole view stays inside. An element with no
  * height (`height` 0) takes its height from its width.
  */
-export function fit(framing: Framing, width: number, height: number, bleed: boolean): Fit {
+export function fit(
+  framing: Framing,
+  width: number,
+  height: number,
+  bleed: boolean
+): Fit & { height: number } {
   const fitted = bleed ? framing.box : framing.view
-  const scale = height > 0 ? Math.min(width / fitted.width, height / fitted.height) : width / fitted.width
+  const scale =
+    height > 0 ? Math.min(width / fitted.width, height / fitted.height) : width / fitted.width
   const boxHeight = height > 0 ? height : fitted.height * scale
 
   // centre the fitted rect, then place everything else around it (world y points up)

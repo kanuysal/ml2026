@@ -5,6 +5,7 @@ import {
   LOCALE_META,
   SUPPORTED_LOCALES,
   getGalleryPath,
+  getLocalizedPath,
   getProductPath,
   getSwitchLocalePath,
   getUi,
@@ -14,7 +15,7 @@ import {
   translateFabricList,
   translateLineLabel,
 } from '../i18n/couture-taxonomy';
-import { isValidRunwayUrl, siteConfig } from '../lib/couture';
+import { getSphereThumbPath, isValidRunwayUrl, siteConfig } from '../lib/couture';
 import { buildProductWhatsappUrl, getLocaleWhatsappInfo } from '../lib/whatsapp';
 import type { CoutureProduct, SupportedLocale } from '../types/couture';
 
@@ -55,8 +56,8 @@ const synthesizeNote = (): string => {
 };
 const editorialNote = rawNote.length >= 60 ? rawNote : synthesizeNote();
 
-const specsRows = [
-  { label: ui.product.codeLabel, value: product.code },
+// Public UI specs (NO SKU code displayed on web UI)
+const publicSpecsRows = [
   { label: ui.product.lineLabel, value: lineLabel },
   { label: ui.product.modestLabel, value: modestDisplay },
   { label: ui.product.categoryLabel, value: categoryLabel },
@@ -66,10 +67,17 @@ const specsRows = [
   ...(sleeveDisplay ? [{ label: ui.product.sleeveLabel, value: sleeveDisplay }] : []),
 ];
 
+// PDF Lookbook specs (INCLUDES SKU code in technical attributes table)
+const pdfSpecsRows = [
+  { label: ui.product.codeLabel, value: product.code },
+  ...publicSpecsRows,
+];
+
+const domain = siteConfig.brand.domain.replace(/\/$/, '');
 const showroom =
   locale === 'tr' ? siteConfig.showrooms[0]! : siteConfig.showrooms[1] ?? siteConfig.showrooms[0]!;
 const waInfo = getLocaleWhatsappInfo(locale);
-const pageFullUrl = `${siteConfig.brand.domain}${getProductPath(locale, product.slug)}`;
+const pageFullUrl = `${domain}${getProductPath(locale, product.slug)}`;
 const whatsappUrl = buildProductWhatsappUrl(product, locale, pageFullUrl);
 const hasRunway = isValidRunwayUrl(product.videoUrl);
 const backToSphereUrl = getGalleryPath(
@@ -96,7 +104,7 @@ const bookData = {
   issueLabel: ui.product.issueLabel,
   editorialTitle: ui.product.editorialTitle,
   editorialNote,
-  specs: specsRows,
+  specs: pdfSpecsRows,
   coverImage: product.coverImage,
   gallery,
   colophonTitle: ui.product.colophonTitle,
@@ -105,8 +113,54 @@ const bookData = {
   showroomPhone: waInfo.display,
 };
 
-const resolvedTitle = `${title} (${product.code}) | ${siteConfig.seo.siteName}`;
-const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
+const resolvedTitle = `${title} — ${categoryLabel} | ${siteConfig.seo.siteName}`;
+const resolvedDescription = editorialNote.slice(0, 158);
+const canonicalUrl = `${domain}${canonicalPath}`;
+const ogCoverPath = product.coverImage || siteConfig.seo.ogImage;
+const ogFullImage = `${domain}${ogCoverPath}`;
+const ogFastThumb = `${domain}${getSphereThumbPath(ogCoverPath)}`;
+
+const productJsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Product',
+      name: title,
+      description: editorialNote,
+      category: categoryLabel,
+      url: canonicalUrl,
+      image: gallery.slice(0, 5).map((img) => `${domain}${img}`),
+      brand: {
+        '@type': 'Brand',
+        name: siteConfig.brand.name,
+      },
+      ...(fabricDisplay ? { material: fabricDisplay } : {}),
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        {
+          '@type': 'ListItem',
+          position: 1,
+          name: siteConfig.brand.name,
+          item: `${domain}${getLocalizedPath(locale, '/')}`,
+        },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          name: ui.collection.title,
+          item: `${domain}${getGalleryPath(locale)}`,
+        },
+        {
+          '@type': 'ListItem',
+          position: 3,
+          name: title,
+          item: canonicalUrl,
+        },
+      ],
+    },
+  ],
+};
 ---
 
 <!doctype html>
@@ -115,28 +169,54 @@ const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>{resolvedTitle}</title>
-    <meta name="description" content={editorialNote.slice(0, 155)} />
+    <meta name="description" content={resolvedDescription} />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="theme-color" content="#FAF8F5" />
     <link rel="canonical" href={canonicalUrl} />
 
     {SUPPORTED_LOCALES.map((loc) => (
       <link
         rel="alternate"
         hreflang={LOCALE_META[loc].hreflang}
-        href={`${siteConfig.brand.domain}${getSwitchLocalePath(canonicalPath, loc)}`}
+        href={`${domain}${getSwitchLocalePath(canonicalPath, loc)}`}
       />
     ))}
-    <link rel="alternate" hreflang="x-default" href={`${siteConfig.brand.domain}${getSwitchLocalePath(canonicalPath, 'tr')}`} />
+    <link
+      rel="alternate"
+      hreflang="x-default"
+      href={`${domain}${getSwitchLocalePath(canonicalPath, 'tr')}`}
+    />
 
+    <!-- Open Graph / WhatsApp / iMessage -->
     <meta property="og:type" content="product" />
     <meta property="og:site_name" content={siteConfig.seo.siteName} />
     <meta property="og:locale" content={meta.ogLocale} />
+    {SUPPORTED_LOCALES.filter((l) => l !== locale).map((altLoc) => (
+      <meta property="og:locale:alternate" content={LOCALE_META[altLoc].ogLocale} />
+    ))}
     <meta property="og:url" content={canonicalUrl} />
     <meta property="og:title" content={resolvedTitle} />
-    <meta property="og:description" content={editorialNote.slice(0, 155)} />
-    <meta property="og:image" content={`${siteConfig.brand.domain}${product.coverImage}`} />
+    <meta property="og:description" content={resolvedDescription} />
+    <meta property="og:image" content={ogFastThumb} />
+    <meta property="og:image:secure_url" content={ogFastThumb} />
+    <meta property="og:image:type" content="image/webp" />
+    <meta property="og:image:width" content="480" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content={title} />
+    <meta property="og:image" content={ogFullImage} />
+
+    <!-- Twitter / X Large Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={resolvedTitle} />
+    <meta name="twitter:description" content={resolvedDescription} />
+    <meta name="twitter:image" content={ogFullImage} />
+    <meta name="twitter:image:alt" content={title} />
+
+    <script type="application/ld+json" set:html={JSON.stringify(productJsonLd)} />
 
     <link rel="icon" type="image/png" href="/brand/favicon.png" />
     <link rel="icon" type="image/svg+xml" href="/brand/logo-mark.svg" />
+    <link rel="apple-touch-icon" href="/brand/favicon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -148,11 +228,12 @@ const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
     class="h-dvh w-full overflow-hidden flex flex-col text-obsidian antialiased"
     style="background: radial-gradient(ellipse at 52% 42%, #FAF8F5 0%, #F5F1E8 56%, #EAE3D6 100%);"
   >
-    <!-- COMPACT EDITORIAL MASTHEAD (1:1 LeafThrough aesthetic unified with Mina Lidya) -->
-    <header class="relative z-20 flex items-center justify-between gap-3 border-b border-hairline bg-alabaster/65 px-4 py-3 backdrop-blur-md md:px-8">
+    <!-- COMPACT EDITORIAL MASTHEAD -->
+    <header class="relative z-20 flex items-center justify-between gap-3 border-b border-hairline bg-alabaster/65 px-3 py-2.5 backdrop-blur-md md:px-8 md:py-3">
       <div class="flex items-center gap-4 min-w-0">
         <a
           href={backToSphereUrl}
+          id="ml-back-to-sphere"
           class="inline-flex items-center gap-2 font-mono text-[10px] tracking-[0.2em] uppercase hover:text-champagne transition-colors whitespace-nowrap"
         >
           <img src="/brand/logo-mark.svg" alt="" class="h-4 w-3.5 object-contain shrink-0" />
@@ -160,7 +241,7 @@ const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
         </a>
         <span class="hidden sm:inline font-mono text-[10px] opacity-30">/</span>
         <span class="hidden sm:inline font-serif text-lg uppercase tracking-[0.06em] truncate">
-          {title} <span class="font-mono text-xs opacity-55 ml-1">{product.code}</span>
+          {title}
         </span>
       </div>
 
@@ -215,7 +296,7 @@ const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
     <!-- LEAFTHROUGH 3D WORKSPACE -->
     <div class="relative flex-1 min-h-0 flex">
       <!-- MAIN 3D MAGAZINE STAGE -->
-      <main class="relative flex-1 min-w-0 min-h-0 flex flex-col items-center justify-between px-4 py-4 md:px-10 md:py-6">
+      <main class="relative flex-1 min-w-0 min-h-0 flex flex-col items-center justify-between px-1.5 py-2 md:px-10 md:py-6">
         <div class="relative w-full max-w-[1160px] flex-1 min-h-0 flex items-center justify-center">
           <div
             id="ml-leafthrough-mount"
@@ -224,35 +305,35 @@ const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
           ></div>
         </div>
 
-        <!-- FLOATING EDITORIAL HUD BAR (LeafThrough controls + Zoom + PDF + WhatsApp) -->
-        <div class="relative z-20 mt-3 flex w-full max-w-[1160px] flex-wrap items-center justify-between gap-3 border border-hairline bg-alabaster/80 px-4 py-2.5 backdrop-blur-md">
-          <div class="flex items-center gap-2">
+        <!-- FLOATING EDITORIAL HUD BAR -->
+        <div class="relative z-20 mt-2 md:mt-3 flex w-full max-w-[1160px] flex-wrap items-center justify-between gap-2 md:gap-3 border border-hairline bg-alabaster/85 px-3 py-2 md:px-4 md:py-2.5 backdrop-blur-md">
+          <div class="flex items-center gap-1.5 md:gap-2">
             <button
               type="button"
               id="ml-mag-prev"
-              class="flex h-9 w-9 items-center justify-center border border-hairline hover:border-obsidian transition-colors cursor-pointer"
+              class="flex h-8 w-8 md:h-9 md:w-9 items-center justify-center border border-hairline hover:border-obsidian transition-colors cursor-pointer"
               aria-label={ui.product.prevPage}
             >
               ←
             </button>
-            <span id="ml-mag-indicator" class="min-w-[68px] text-center font-mono text-[11px] tabular-nums tracking-[0.08em]">
+            <span id="ml-mag-indicator" class="min-w-[58px] md:min-w-[68px] text-center font-mono text-[10px] md:text-[11px] tabular-nums tracking-[0.08em]">
               01 / 01
             </span>
             <button
               type="button"
               id="ml-mag-next"
-              class="flex h-9 w-9 items-center justify-center border border-hairline hover:border-obsidian transition-colors cursor-pointer"
+              class="flex h-8 w-8 md:h-9 md:w-9 items-center justify-center border border-hairline hover:border-obsidian transition-colors cursor-pointer"
               aria-label={ui.product.nextPage}
             >
               →
             </button>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-1.5 md:gap-2">
             <button
               type="button"
               id="ml-zoom-trigger"
-              class="border border-hairline bg-alabaster px-3 py-2 font-mono text-[10px] tracking-[0.18em] uppercase hover:border-obsidian transition-colors cursor-pointer"
+              class="border border-hairline bg-alabaster px-2.5 py-1.5 md:px-3 md:py-2 font-mono text-[10px] tracking-[0.16em] uppercase hover:border-obsidian transition-colors cursor-pointer"
             >
               🔍 ZOOM
             </button>
@@ -260,7 +341,7 @@ const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
             <button
               type="button"
               data-pdf-download
-              class="border border-obsidian bg-alabaster px-3.5 py-2 font-mono text-[10px] tracking-[0.18em] uppercase hover:bg-obsidian hover:text-alabaster transition-colors cursor-pointer"
+              class="border border-obsidian bg-alabaster px-2.5 py-1.5 md:px-3.5 md:py-2 font-mono text-[10px] tracking-[0.16em] uppercase hover:bg-obsidian hover:text-alabaster transition-colors cursor-pointer"
             >
               <span data-pdf-label>↓ {ui.product.downloadPdf}</span>
             </button>
@@ -269,7 +350,7 @@ const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
               href={whatsappUrl}
               target="_blank"
               rel="noreferrer"
-              class="border border-obsidian bg-obsidian px-4 py-2 font-mono text-[10px] tracking-[0.18em] text-alabaster uppercase hover:bg-champagne hover:border-champagne hover:text-obsidian transition-colors"
+              class="border border-obsidian bg-obsidian px-3 py-1.5 md:px-4 md:py-2 font-mono text-[10px] tracking-[0.16em] text-alabaster uppercase hover:bg-champagne hover:border-champagne hover:text-obsidian transition-colors"
             >
               {ui.product.bookFitting} ↗
             </a>
@@ -285,7 +366,7 @@ const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
       >
         <div class="flex items-center justify-between border-b border-hairline pb-4">
           <span class="font-mono text-[10px] tracking-[0.22em] text-champagne uppercase">
-            {ui.product.issueLabel} // {product.code}
+            {ui.product.issueLabel}
           </span>
           <button
             type="button"
@@ -317,7 +398,7 @@ const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
         )}
 
         <div class="mt-6 border-t border-hairline">
-          {specsRows.map((row) => (
+          {publicSpecsRows.map((row) => (
             <div class="flex items-baseline justify-between gap-4 border-b border-hairline py-2.5">
               <span class="font-mono text-[10px] tracking-[0.16em] text-obsidian/55 uppercase">
                 {row.label}
@@ -419,6 +500,24 @@ const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
         };
       }).__ML_MAGAZINE_PAYLOAD;
 
+      const backLink = document.getElementById('ml-back-to-sphere') as HTMLAnchorElement | null;
+      backLink?.addEventListener('click', (e) => {
+        try {
+          const ref = document.referrer ? new URL(document.referrer) : null;
+          if (
+            ref &&
+            ref.origin === window.location.origin &&
+            /\/(koleksiyon|en\/collection|es\/coleccion)(\/|$|\?)/.test(ref.pathname) &&
+            window.history.length > 1
+          ) {
+            e.preventDefault();
+            window.history.back();
+          }
+        } catch {
+          // fallback to normal href navigation
+        }
+      });
+
       const mountEl = document.getElementById('ml-leafthrough-mount')!;
       const prevBtn = document.getElementById('ml-mag-prev') as HTMLButtonElement;
       const nextBtn = document.getElementById('ml-mag-next') as HTMLButtonElement;
@@ -468,20 +567,26 @@ const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
         specsToggle.setAttribute('aria-expanded', 'false');
       });
 
-      const controller = new EditorialMagazineController({
-        container: mountEl,
-        book: payload.bookData,
-        onStateChange: (state) => {
-          const shown = state.visiblePages.map((n) => String(n + 1).padStart(2, '0')).join('–');
-          indicatorEl.textContent = `${shown || '01'} / ${String(state.pageCount).padStart(2, '0')}`;
-          if (state.activeImageUrl) {
-            activeZoomUrl = state.activeImageUrl;
-          }
-        },
-      });
+      let controller: EditorialMagazineController | null = null;
 
-      prevBtn.addEventListener('click', () => controller.prev());
-      nextBtn.addEventListener('click', () => controller.next());
+      const bootMagazine = () => {
+        if (controller) return;
+        controller = new EditorialMagazineController({
+          container: mountEl,
+          book: payload.bookData,
+          onStateChange: (state) => {
+            const shown = state.visiblePages.map((n) => String(n + 1).padStart(2, '0')).join('–');
+            indicatorEl.textContent = `${shown || '01'} / ${String(state.pageCount).padStart(2, '0')}`;
+            if (state.activeImageUrl) {
+              activeZoomUrl = state.activeImageUrl;
+            }
+          },
+        });
+        void controller.mount();
+      };
+
+      prevBtn.addEventListener('click', () => controller?.prev());
+      nextBtn.addEventListener('click', () => controller?.next());
 
       document.querySelectorAll<HTMLButtonElement>('[data-pdf-download]').forEach((btn) => {
         btn.addEventListener('click', async () => {
@@ -501,14 +606,23 @@ const canonicalUrl = `${siteConfig.brand.domain}${canonicalPath}`;
         });
       });
 
-      const start = () => void controller.mount();
       if (typeof requestIdleCallback === 'function') {
-        requestIdleCallback(start, { timeout: 300 });
+        requestIdleCallback(bootMagazine, { timeout: 250 });
       } else {
-        requestAnimationFrame(start);
+        requestAnimationFrame(bootMagazine);
       }
 
-      window.addEventListener('beforeunload', () => controller.dispose(), { once: true });
+      window.addEventListener('pagehide', (e) => {
+        if (!e.persisted) {
+          controller?.dispose();
+          controller = null;
+        }
+      });
+      window.addEventListener('pageshow', (e) => {
+        if (e.persisted && !controller) {
+          bootMagazine();
+        }
+      });
     </script>
     <CookieConsent locale={locale} />
     <script>

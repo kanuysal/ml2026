@@ -179,8 +179,11 @@ html.ml-paper-html body {
   color: var(--color-ink);
 }
 
-html.ml-paper-html.has-gpu:not(.touch) body {
+html.ml-paper-html.has-gpu body {
   background-color: transparent !important;
+}
+
+html.ml-paper-html.has-gpu:not(.touch) body {
   overflow-x: visible;
 }
 
@@ -210,6 +213,19 @@ html.ml-paper-html.touch .scroll-root {
 html.ml-paper-html.touch .scroll-content {
   position: relative;
   min-height: 100%;
+}
+
+/* Fallback subtle silk-paper grain & editorial sheen on mobile devices without WebGPU */
+html.ml-paper-html:not(.has-gpu) .ml-hero-fallback-aura {
+  opacity: 1;
+}
+
+.ml-hero-fallback-aura {
+  opacity: 0;
+  background:
+    radial-gradient(110% 75% at 50% 24%, rgba(197, 168, 128, 0.14) 0%, rgba(250, 248, 245, 0) 68%),
+    linear-gradient(180deg, rgba(243, 239, 234, 0.65) 0%, rgba(250, 248, 245, 0) 52%);
+  transition: opacity 0.6s ease;
 }
 
 .paper-mono {
