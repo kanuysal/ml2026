@@ -10,16 +10,21 @@
       <div
         ref="band"
         class="ml-hero-portal relative aspect-[18/13] shrink-0 overflow-hidden bg-[#0D0D0D] gpu:bg-transparent"
-        style="width: clamp(13.5rem, 34vw, 18rem);"
+        style="width: clamp(14.5rem, 38vw, 18rem);"
       >
+        <!-- Always-alive couture hairline & champagne silk sheen (works on real mobile regardless of GPU quirks) -->
         <div
-          class="pointer-events-none absolute inset-0 border border-[#C5A880]/40 gpu:hidden"
+          class="pointer-events-none absolute inset-0 border border-[#C5A880]/55"
           aria-hidden="true"
         />
         <div
           ref="shimmerEl"
-          class="pointer-events-none absolute inset-0 opacity-45 gpu:hidden"
-          style="background: linear-gradient(125deg, transparent 20%, rgba(197,168,128,0.28) 50%, transparent 80%); transform: translateX(-100%);"
+          class="pointer-events-none absolute inset-y-0 left-0 w-3/4 opacity-60"
+          style="background: linear-gradient(110deg, transparent 10%, rgba(197,168,128,0.34) 50%, transparent 90%);"
+          aria-hidden="true"
+        />
+        <div
+          class="ml-mobile-pulse pointer-events-none absolute inset-2 border border-[#FAF8F5]/15"
           aria-hidden="true"
         />
       </div>
@@ -114,7 +119,7 @@ onMounted(() => {
     if (band.value) {
       tl.fromTo(
         band.value,
-        { scale: 0.84, opacity: 0, y: 18 },
+        { scale: 0.82, opacity: 0, y: 20 },
         { scale: 1, opacity: 1, y: 0, duration: 1.25 },
         0.05
       );
@@ -139,13 +144,17 @@ onMounted(() => {
     }
 
     if (shimmerEl.value) {
-      gsap.to(shimmerEl.value, {
-        xPercent: 220,
-        duration: 3.4,
-        repeat: -1,
-        repeatDelay: 2.2,
-        ease: 'power2.inOut',
-      });
+      gsap.fromTo(
+        shimmerEl.value,
+        { xPercent: -120 },
+        {
+          xPercent: 220,
+          duration: 3.0,
+          repeat: -1,
+          repeatDelay: 1.8,
+          ease: 'power2.inOut',
+        }
+      );
     }
   }, sectionEl.value ?? undefined);
 
@@ -157,9 +166,12 @@ onMounted(() => {
       lastY = y;
       const vh = Math.max(window.innerHeight, 1);
       const p = Math.min(1, Math.max(0, y / (vh * 0.85)));
-      titleWrap.value.style.transform = `translate3d(0, ${Math.round(p * -26)}px, 0)`;
+      titleWrap.value.style.transform = `translate3d(0, ${Math.round(p * -28)}px, 0)`;
       titleWrap.value.style.opacity = `${Math.max(0.15, 1 - p * 0.95)}`;
       bottomBar.value.style.opacity = `${Math.max(0, 1 - p * 1.35)}`;
+      if (band.value) {
+        band.value.style.transform = `translate3d(0, ${Math.round(p * 18)}px, 0) scale(${(1 + p * 0.08).toFixed(3)})`;
+      }
     });
   }
 });
@@ -175,6 +187,21 @@ onBeforeUnmount(() => {
   font-size: clamp(4.1rem, 11.4vw, 5.8rem);
   line-height: 0.92;
   letter-spacing: 0.04em;
+}
+
+.ml-mobile-pulse {
+  animation: mlChampagneBreathe 3.6s ease-in-out infinite;
+}
+
+@keyframes mlChampagneBreathe {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(0.96);
+  }
 }
 
 @media (width >= 650px) {

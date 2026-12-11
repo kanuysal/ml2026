@@ -187,8 +187,6 @@ html.ml-paper-html.has-gpu:not(.touch) body {
   overflow-x: visible;
 }
 
-/* domgl injects an unlayered :where([data-gl-solid]:not([data-gl-ground])) { position: relative }
-   which overrides Tailwind v4 @layer utilities .absolute and collapses inset-0 solids to height: 0 */
 html.ml-paper-html.has-gpu [data-gl-solid].absolute {
   position: absolute;
 }
@@ -215,17 +213,15 @@ html.ml-paper-html.touch .scroll-content {
   min-height: 100%;
 }
 
-/* Fallback subtle silk-paper grain & editorial sheen on mobile devices without WebGPU */
-html.ml-paper-html:not(.has-gpu) .ml-hero-fallback-aura {
+.ml-hero-fallback-aura {
   opacity: 1;
+  background:
+    radial-gradient(110% 75% at 50% 24%, rgba(197, 168, 128, 0.16) 0%, rgba(250, 248, 245, 0) 68%),
+    linear-gradient(180deg, rgba(243, 239, 234, 0.72) 0%, rgba(250, 248, 245, 0) 52%);
 }
 
-.ml-hero-fallback-aura {
-  opacity: 0;
-  background:
-    radial-gradient(110% 75% at 50% 24%, rgba(197, 168, 128, 0.14) 0%, rgba(250, 248, 245, 0) 68%),
-    linear-gradient(180deg, rgba(243, 239, 234, 0.65) 0%, rgba(250, 248, 245, 0) 52%);
-  transition: opacity 0.6s ease;
+html.ml-paper-html.has-gpu .ml-hero-fallback-aura {
+  opacity: 0.45;
 }
 
 .paper-mono {
