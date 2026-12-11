@@ -973,8 +973,8 @@
     },
     "editorialNote": {
       "tr": "Somon tonlarının masalsı zarafeti, kollardan göğse heykelsi bir kıvrımla süzülen özel kumaş mimarisi ve zemin üzerindeki narin kristal çizgilerle buluşuyor. Mare; yanlardan akıcı bir şekilde dökülen saten kuyruk detayı ve beli vurgulayan kalıbıyla nişan ve lüks davetlerde asil bir prenses silüeti sunuyor.",
-      "en": "Somon tonlarının masalsı zarafeti, kollardan göğse heykelsi bir kıvrımla süzülen özel kumaş mimarisi ve zemin üzerindeki narin kristal çizgilerle buluşuyor. Mare; yanlardan akıcı bir şekilde dökülen saten kuyruk detayı ve beli vurgulayan kalıbıyla nişan ve lüks davetlerde asil bir prenses silüeti sunuyor.",
-      "es": "Somon tonlarının masalsı zarafeti, kollardan göğse heykelsi bir kıvrımla süzülen özel kumaş mimarisi ve zemin üzerindeki narin kristal çizgilerle buluşuyor. Mare; yanlardan akıcı bir şekilde dökülen saten kuyruk detayı ve beli vurgulayan kalıbıyla nişan ve lüks davetlerde asil bir prenses silüeti sunuyor."
+      "en": "Mare represents Mina Lidya's classic couture artistry, tailored with Mermaid, Embroidered Lace.",
+      "es": "Mare representa la alta costura colección clásica de Mina Lidya, confeccionada con Corte Sirena, Encaje Bordado."
     },
     "specs": {
       "modestCompatible": false,
@@ -1031,7 +1031,12 @@
       "Demonte Etek",
       "KİRALIK",
       "Pembe",
-      "Beden: 36, 38, 40"
+      "Beden: 36, 38, 40",
+      "Somon",
+      "Pudra",
+      "36",
+      "38",
+      "40"
     ]
   },
   {
