@@ -1,7 +1,5 @@
 <template>
   <section ref="sectionEl" class="relative flex h-svh flex-col overflow-hidden" style="padding: 2rem;">
-    <div class="ml-hero-fallback-aura pointer-events-none absolute inset-0" aria-hidden="true" />
-
     <div
       ref="centerWrap"
       class="relative z-10 flex flex-1 flex-col items-center justify-center md:flex-row"
@@ -10,21 +8,10 @@
       <div
         ref="band"
         class="ml-hero-portal relative aspect-[18/13] shrink-0 overflow-hidden bg-[#0D0D0D] gpu:bg-transparent"
-        style="width: clamp(14.5rem, 38vw, 18rem);"
+        style="width: clamp(13.5rem, 34vw, 18rem);"
       >
-        <!-- Always-alive couture hairline & champagne silk sheen (works on real mobile regardless of GPU quirks) -->
         <div
-          class="pointer-events-none absolute inset-0 border border-[#C5A880]/55"
-          aria-hidden="true"
-        />
-        <div
-          ref="shimmerEl"
-          class="pointer-events-none absolute inset-y-0 left-0 w-3/4 opacity-60"
-          style="background: linear-gradient(110deg, transparent 10%, rgba(197,168,128,0.34) 50%, transparent 90%);"
-          aria-hidden="true"
-        />
-        <div
-          class="ml-mobile-pulse pointer-events-none absolute inset-2 border border-[#FAF8F5]/15"
+          class="pointer-events-none absolute inset-0 border border-[#C5A880]/25 gpu:hidden"
           aria-hidden="true"
         />
       </div>
@@ -101,7 +88,6 @@ defineEmits<{
 const sectionEl = ref<HTMLElement | null>(null);
 const centerWrap = ref<HTMLElement | null>(null);
 const band = ref<HTMLElement | null>(null);
-const shimmerEl = ref<HTMLElement | null>(null);
 const titleWrap = ref<HTMLElement | null>(null);
 const bottomBar = ref<HTMLElement | null>(null);
 
@@ -119,8 +105,8 @@ onMounted(() => {
     if (band.value) {
       tl.fromTo(
         band.value,
-        { scale: 0.82, opacity: 0, y: 20 },
-        { scale: 1, opacity: 1, y: 0, duration: 1.25 },
+        { scale: 0.86, opacity: 0, y: 16 },
+        { scale: 1, opacity: 1, y: 0, duration: 1.2 },
         0.05
       );
     }
@@ -128,8 +114,8 @@ onMounted(() => {
     if (titleWrap.value) {
       tl.fromTo(
         titleWrap.value,
-        { y: 28, opacity: 0, filter: 'blur(6px)' },
-        { y: 0, opacity: 1, filter: 'blur(0px)', duration: 1.35, clearProps: 'filter' },
+        { y: 24, opacity: 0 },
+        { y: 0, opacity: 1, duration: 1.25 },
         0.14
       );
     }
@@ -137,23 +123,9 @@ onMounted(() => {
     if (bottomBar.value) {
       tl.fromTo(
         bottomBar.value,
-        { y: 20, opacity: 0 },
-        { y: 0, opacity: 1, duration: 1.1 },
-        0.32
-      );
-    }
-
-    if (shimmerEl.value) {
-      gsap.fromTo(
-        shimmerEl.value,
-        { xPercent: -120 },
-        {
-          xPercent: 220,
-          duration: 3.0,
-          repeat: -1,
-          repeatDelay: 1.8,
-          ease: 'power2.inOut',
-        }
+        { y: 18, opacity: 0 },
+        { y: 0, opacity: 1, duration: 1.05 },
+        0.28
       );
     }
   }, sectionEl.value ?? undefined);
@@ -166,12 +138,9 @@ onMounted(() => {
       lastY = y;
       const vh = Math.max(window.innerHeight, 1);
       const p = Math.min(1, Math.max(0, y / (vh * 0.85)));
-      titleWrap.value.style.transform = `translate3d(0, ${Math.round(p * -28)}px, 0)`;
+      titleWrap.value.style.transform = `translate3d(0, ${Math.round(p * -24)}px, 0)`;
       titleWrap.value.style.opacity = `${Math.max(0.15, 1 - p * 0.95)}`;
       bottomBar.value.style.opacity = `${Math.max(0, 1 - p * 1.35)}`;
-      if (band.value) {
-        band.value.style.transform = `translate3d(0, ${Math.round(p * 18)}px, 0) scale(${(1 + p * 0.08).toFixed(3)})`;
-      }
     });
   }
 });
@@ -187,21 +156,6 @@ onBeforeUnmount(() => {
   font-size: clamp(4.1rem, 11.4vw, 5.8rem);
   line-height: 0.92;
   letter-spacing: 0.04em;
-}
-
-.ml-mobile-pulse {
-  animation: mlChampagneBreathe 3.6s ease-in-out infinite;
-}
-
-@keyframes mlChampagneBreathe {
-  0%, 100% {
-    opacity: 0.35;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.85;
-    transform: scale(0.96);
-  }
 }
 
 @media (width >= 650px) {
