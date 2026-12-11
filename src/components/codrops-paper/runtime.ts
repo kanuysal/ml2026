@@ -34,9 +34,9 @@ let phantomPhase = 0;
 let phantomIdleTimer: number | null = null;
 
 const handState: Hand = { x: 0, y: 0, pull: 0 };
-const handX = new Spring(0, { response: 0.28, dampingRatio: 1 });
-const handY = new Spring(0, { response: 0.28, dampingRatio: 1 });
-const handPull = new Spring(0, { response: 0.35, dampingRatio: 1 });
+const handX = new Spring(0, { response: 0.24, dampingRatio: 0.92 });
+const handY = new Spring(0, { response: 0.24, dampingRatio: 0.92 });
+const handPull = new Spring(0, { response: 0.3, dampingRatio: 0.92 });
 let handPrimed = false;
 
 function isCapableMobileDevice(): boolean {
@@ -44,7 +44,7 @@ function isCapableMobileDevice(): boolean {
   const nav = navigator as Navigator & { deviceMemory?: number };
   const cores = nav.hardwareConcurrency ?? 4;
   const memory = nav.deviceMemory ?? 4;
-  return cores >= 6 && memory >= 4;
+  return cores >= 4 && memory >= 2;
 }
 
 export function configureMobileHeroMotion(mode: MobileHeroMotionMode = 'auto') {
@@ -60,6 +60,16 @@ export function configureMobileHeroMotion(mode: MobileHeroMotionMode = 'auto') {
   } else {
     phantomHandEnabled = isCapableMobileDevice();
   }
+}
+
+function readLiveScrollY(): number {
+  if (lenisInstance) return lenisInstance.scroll;
+  const scroller = rootEl ?? document.querySelector<HTMLElement>('.scroll-root');
+  if (scroller) {
+    rootEl = scroller;
+    return scroller.scrollTop;
+  }
+  return window.scrollY || window.pageYOffset || 0;
 }
 
 export function initPaperRuntime() {
@@ -85,6 +95,8 @@ export function initPaperRuntime() {
     if (!handPrimed) {
       handX.snap(clientX);
       handY.snap(clientY);
+      handState.x = clientX;
+      handState.y = clientY;
       handPrimed = true;
     }
     handX.setTarget(clientX);
@@ -96,9 +108,9 @@ export function initPaperRuntime() {
     if (mouseMode || !phantomHandEnabled) return;
     const w = Math.max(window.innerWidth, 1);
     const h = Math.max(window.innerHeight, 1);
-    phantomPhase += Math.min(Math.abs(deltaY) * 0.015, 0.45);
-    const ghostX = w * (0.5 + Math.cos(phantomPhase) * 0.28);
-    const ghostY = h * (0.42 + Math.sin(phantomPhase * 0.85) * 0.22);
+    phantomPhase += Math.min(Math.max(Math.abs(deltaY) * 0.025, 0.14), 0.55);
+    const ghostX = w * (0.5 + Math.cos(phantomPhase) * 0.34);
+    const ghostY = h * (0.45 + Math.sin(phantomPhase * 0.9) * 0.26);
     updatePointerTarget(ghostX, ghostY);
 
     if (phantomIdleTimer !== null) {
@@ -107,7 +119,7 @@ export function initPaperRuntime() {
     phantomIdleTimer = window.setTimeout(() => {
       handPull.setTarget(0);
       phantomIdleTimer = null;
-    }, 320);
+    }, 450);
   };
 
   const onMove = (e: PointerEvent) => {
@@ -119,22 +131,31 @@ export function initPaperRuntime() {
     }
   };
   const onUpOrLeave = () => handPull.setTarget(0);
+  const onNativeScroll = () => {
+    if (mouseMode) return;
+    const currentY = readLiveScrollY();
+    const rawDelta = currentY - lastTouchScrollY;
+    if (Math.abs(rawDelta) > 0.5) {
+      triggerPhantomFromScroll(rawDelta);
+    }
+  };
 
   window.addEventListener('pointermove', onMove, { passive: true });
   window.addEventListener('pointerdown', onDown, { passive: true });
   window.addEventListener('pointerup', onUpOrLeave, { passive: true });
   window.addEventListener('pointercancel', onUpOrLeave, { passive: true });
+  window.addEventListener('scroll', onNativeScroll, { passive: true, capture: true });
   document.documentElement.addEventListener('pointerleave', onUpOrLeave);
 
   writers.add((ratio: number) => {
     if (!mouseMode) {
-      const currentY = getScrollY();
+      const currentY = readLiveScrollY();
       const rawDelta = currentY - lastTouchScrollY;
       lastTouchScrollY = currentY;
       const instantVel = rawDelta / Math.max(ratio, 0.5);
       touchVelocity += (instantVel - touchVelocity) * 0.24;
       if (Math.abs(touchVelocity) < 0.01) touchVelocity = 0;
-      if (Math.abs(rawDelta) > 1.5) {
+      if (Math.abs(rawDelta) > 0.5) {
         triggerPhantomFromScroll(rawDelta);
       }
     }
@@ -172,7 +193,7 @@ export const getScroller = (): HTMLElement | null => {
   return rootEl;
 };
 
-export const getScrollY = (): number => (lenisInstance ? lenisInstance.scroll : getScroller()?.scrollTop ?? 0);
+export const getScrollY = (): number => readLiveScrollY();
 
 export const getVelocity = (): number => (lenisInstance ? lenisInstance.velocity : touchVelocity);
 
