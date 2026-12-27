@@ -20539,8 +20539,7 @@
     "slug": "pinar-balik-model-gelinlik",
     "line": "classic",
     "categories": [
-      "gelinlik",
-      "outlet"
+      "gelinlik"
     ],
     "featured": false,
     "rank": 65,
@@ -20574,12 +20573,13 @@
         "Beden: S, M"
       ],
       "sizes": [
-        "S",
-        "M"
+        "36",
+        "38"
       ],
       "colors": [
         "Kırık Beyaz / Off-White"
-      ]
+      ],
+      "season": "2027"
     },
     "coverImage": "/uploads/couture/pinar-balik-model-gelinlik-01.webp",
     "gallery": [
@@ -20613,7 +20613,10 @@
       "Kiralık",
       "Satılık",
       "Beyaz",
-      "Beden: S, M"
+      "Beden: S, M",
+      "Kırık Beyaz / Off-White",
+      "36",
+      "38"
     ]
   },
   {
