@@ -87,7 +87,7 @@
     ],
     "featured": false,
     "rank": 5,
-    "hidden": true,
+    "hidden": false,
     "title": {
       "tr": "Sevillana",
       "en": "Sevillana",
