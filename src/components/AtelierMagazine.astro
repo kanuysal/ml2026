@@ -220,7 +220,7 @@ const productJsonLd = {
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&subset=latin,latin-ext&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Outfit:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@300;400;500&subset=latin,latin-ext&display=swap"
       rel="stylesheet"
     />
   </head>
@@ -260,36 +260,39 @@ const productJsonLd = {
 
         <button
           type="button"
-          id="ml-specs-toggle"
-          aria-expanded="false"
-          class="border border-obsidian bg-alabaster/80 px-3 py-1.5 font-mono text-[10px] tracking-[0.18em] uppercase hover:bg-obsidian hover:text-alabaster transition-colors cursor-pointer"
+          data-spotlight-trigger
+          data-spotlight-locale={locale}
+          class="ml-btn ml-btn--light"
+          style="padding: 0 12px; gap: 12px;"
         >
-          {ui.product.editorialTitle}
+          <span>{locale === 'tr' ? 'ARA' : locale === 'es' ? 'BUSCAR' : 'SEARCH'}</span>
+          <span class="ml-btn__glyph" aria-hidden="true">⌕</span>
+          <span class="ml-btn__face" aria-hidden="true">
+            <span class="ml-btn__rider" style="padding: 0 12px; gap: 12px;">
+              <span>{locale === 'tr' ? 'ARA' : locale === 'es' ? 'BUSCAR' : 'SEARCH'}</span>
+              <span class="ml-btn__glyph">⌕</span>
+            </span>
+          </span>
+          <span class="ml-btn__border" aria-hidden="true" />
         </button>
 
-        <div class="flex flex-col items-stretch gap-1">
-          <div class="flex items-center border border-hairline font-mono text-[10px] uppercase">
-            {locales.map((l) => (
-              <a
-                href={l.href}
-                class:list={[
-                  'px-2 py-1',
-                  l.code === locale ? 'bg-obsidian text-alabaster' : 'hover:bg-ivory',
-                ]}
-              >
-                {l.label}
-              </a>
-            ))}
-          </div>
-          <button
-            type="button"
-            data-spotlight-trigger
-            data-spotlight-locale={locale}
-            class="w-full cursor-pointer border border-obsidian bg-alabaster px-1.5 py-0.5 text-center font-mono text-[9px] tracking-[0.16em] uppercase text-obsidian hover:bg-obsidian hover:text-alabaster transition-colors"
-          >
-            ⌕ {locale === 'tr' ? 'ARA' : locale === 'es' ? 'BUSCAR' : 'SEARCH'}
-          </button>
-        </div>
+        <button
+          type="button"
+          id="ml-specs-toggle"
+          aria-expanded="false"
+          class="ml-btn ml-btn--light"
+          style="padding: 0 12px; gap: 12px;"
+        >
+          <span>{ui.product.editorialTitle}</span>
+          <span class="ml-btn__glyph" aria-hidden="true">☰</span>
+          <span class="ml-btn__face" aria-hidden="true">
+            <span class="ml-btn__rider" style="padding: 0 12px; gap: 12px;">
+              <span>{ui.product.editorialTitle}</span>
+              <span class="ml-btn__glyph">☰</span>
+            </span>
+          </span>
+          <span class="ml-btn__border" aria-hidden="true" />
+        </button>
       </div>
     </header>
 
@@ -329,30 +332,56 @@ const productJsonLd = {
             </button>
           </div>
 
-          <div class="flex flex-wrap items-center gap-1.5 md:gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <button
               type="button"
               id="ml-zoom-trigger"
-              class="border border-hairline bg-alabaster px-2.5 py-1.5 md:px-3 md:py-2 font-mono text-[10px] tracking-[0.16em] uppercase hover:border-obsidian transition-colors cursor-pointer"
+              class="ml-btn ml-btn--light"
+              style="padding: 0 12px; gap: 12px;"
             >
-              🔍 ZOOM
+              <span>ZOOM</span>
+              <span class="ml-btn__glyph" aria-hidden="true">🔍</span>
+              <span class="ml-btn__face" aria-hidden="true">
+                <span class="ml-btn__rider" style="padding: 0 12px; gap: 12px;">
+                  <span>ZOOM</span>
+                  <span class="ml-btn__glyph">🔍</span>
+                </span>
+              </span>
+              <span class="ml-btn__border" aria-hidden="true" />
             </button>
 
             <button
               type="button"
               data-pdf-download
-              class="border border-obsidian bg-alabaster px-2.5 py-1.5 md:px-3.5 md:py-2 font-mono text-[10px] tracking-[0.16em] uppercase hover:bg-obsidian hover:text-alabaster transition-colors cursor-pointer"
+              class="ml-btn ml-btn--light"
+              style="padding: 0 14px; gap: 14px;"
             >
               <span data-pdf-label>↓ {ui.product.downloadPdf}</span>
+              <span class="ml-btn__glyph" aria-hidden="true">↓</span>
+              <span class="ml-btn__face" aria-hidden="true">
+                <span class="ml-btn__rider" style="padding: 0 14px; gap: 14px;">
+                  <span data-pdf-label>↓ {ui.product.downloadPdf}</span>
+                  <span class="ml-btn__glyph">↓</span>
+                </span>
+              </span>
+              <span class="ml-btn__border" aria-hidden="true" />
             </button>
 
             <a
               href={whatsappUrl}
               target="_blank"
               rel="noreferrer"
-              class="border border-obsidian bg-obsidian px-3 py-1.5 md:px-4 md:py-2 font-mono text-[10px] tracking-[0.16em] text-alabaster uppercase hover:bg-champagne hover:border-champagne hover:text-obsidian transition-colors"
+              class="ml-btn"
             >
-              {ui.product.bookFitting} ↗
+              <span>{ui.product.bookFitting}</span>
+              <span class="ml-btn__glyph" aria-hidden="true">↗</span>
+              <span class="ml-btn__face" aria-hidden="true">
+                <span class="ml-btn__rider">
+                  <span>{ui.product.bookFitting}</span>
+                  <span class="ml-btn__glyph">↗</span>
+                </span>
+              </span>
+              <span class="ml-btn__border" aria-hidden="true" />
             </a>
           </div>
         </div>
@@ -432,6 +461,35 @@ const productJsonLd = {
           </div>
         </div>
 
+        <div class="mt-6 border-t border-hairline pt-5">
+          <p class="font-mono text-[10px] tracking-[0.18em] text-obsidian/55 uppercase mb-2.5">
+            {locale === 'tr' ? 'DİL SEÇİMİ' : locale === 'es' ? 'IDIOMA' : 'LANGUAGE'}
+          </p>
+          <div class="grid grid-cols-3 gap-2">
+            {locales.map((l) => (
+              <a
+                href={l.href}
+                data-locale-pref={l.code}
+                class:list={[
+                  'ml-btn w-full',
+                  l.code === locale ? '' : 'ml-btn--light',
+                ]}
+                style="padding: 0 10px; gap: 8px;"
+              >
+                <span>{l.label}</span>
+                <span class="ml-btn__glyph" aria-hidden="true">↗</span>
+                <span class="ml-btn__face" aria-hidden="true">
+                  <span class="ml-btn__rider" style="padding: 0 10px; gap: 8px;">
+                    <span>{l.label}</span>
+                    <span class="ml-btn__glyph">↗</span>
+                  </span>
+                </span>
+                <span class="ml-btn__border" aria-hidden="true" />
+              </a>
+            ))}
+          </div>
+        </div>
+
         <p class="mt-6 font-mono text-[10px] tracking-[0.16em] text-obsidian/50 uppercase">
           {waInfo.showroom} · {waInfo.display}
         </p>
@@ -484,7 +542,15 @@ const productJsonLd = {
 
     <script>
       import { EditorialMagazineController, type MagazineBookData } from '../lib/webgl/editorialMagazine';
+      import { saveManualLocalePreference } from '../lib/locale-pref';
       import type { SupportedLocale } from '../types/couture';
+
+      document.querySelectorAll<HTMLAnchorElement>('[data-locale-pref]').forEach((a) => {
+        a.addEventListener('click', () => {
+          const target = a.dataset.localePref;
+          if (target) saveManualLocalePreference(target);
+        });
+      });
 
       const payload = (window as unknown as {
         __ML_MAGAZINE_PAYLOAD: {
@@ -590,8 +656,10 @@ const productJsonLd = {
 
       document.querySelectorAll<HTMLButtonElement>('[data-pdf-download]').forEach((btn) => {
         btn.addEventListener('click', async () => {
-          const labelEl = btn.querySelector<HTMLElement>('[data-pdf-label]');
-          if (labelEl) labelEl.textContent = payload.pdfLabels.busy;
+          const labels = btn.querySelectorAll<HTMLElement>('[data-pdf-label]');
+          labels.forEach((el) => {
+            el.textContent = payload.pdfLabels.busy;
+          });
           btn.disabled = true;
           try {
             const { generateLookbookPdf } = await import('../lib/pdf/generateLookbookPdf');
@@ -601,7 +669,9 @@ const productJsonLd = {
             });
           } finally {
             btn.disabled = false;
-            if (labelEl) labelEl.textContent = payload.pdfLabels.idle;
+            labels.forEach((el) => {
+              el.textContent = payload.pdfLabels.idle;
+            });
           }
         });
       });

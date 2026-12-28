@@ -176,13 +176,13 @@ const collectionJsonLd = {
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Instrument+Sans:wght@500;700&family=JetBrains+Mono:wght@400;500&subset=latin,latin-ext&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Outfit:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@300;400;500&subset=latin,latin-ext&display=swap"
       rel="stylesheet"
     />
   </head>
   <body
     class="bg-alabaster text-obsidian antialiased"
-    style="font-family: 'Instrument Sans', 'Plus Jakarta Sans', sans-serif;"
+    style="font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif; font-weight: 400;"
   >
     <AtelierSphereApp
       client:only="react"
@@ -214,6 +214,8 @@ const collectionJsonLd = {
         quote: quoteByLocale[locale],
         emptyState: ui.collection.emptyState,
         searchLabel: locale === 'tr' ? 'ARA' : locale === 'es' ? 'BUSCAR' : 'SEARCH',
+        languageLabel: locale === 'tr' ? 'DİL SEÇİMİ' : locale === 'es' ? 'IDIOMA' : 'LANGUAGE',
+        viewModeLabel: locale === 'tr' ? 'GÖRÜNÜM MODU' : locale === 'es' ? 'MODO DE VISTA' : 'VIEW MODE',
       }}
     />
     <CookieConsent locale={locale} />

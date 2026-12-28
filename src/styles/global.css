@@ -19,8 +19,8 @@
 
   --font-serif: "Cormorant Garamond", "Playfair Display", Georgia, serif;
   --font-cinzel: "Cinzel", "Cormorant Garamond", Georgia, serif;
-  --font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "Sometype Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Outfit", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "Outfit", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 
   --radius-none: 0px;
   --radius-sm: 0px;
@@ -48,6 +48,7 @@
     background-color: var(--color-alabaster);
     color: var(--color-obsidian);
     font-family: var(--font-sans);
+    font-weight: 400;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -77,34 +78,58 @@
   aspect-ratio: 4 / 5;
 }
 
-/* Signature codrops-paper rotating clip-path button micro-interaction */
+/* Signature Randevu Al rotating clip-path button micro-interaction */
 .ml-btn {
   --open: 0;
-  --inset-x: 1.25rem;
-  --inset-y: 1.1rem;
-  --over: 0.25rem;
-  --pivot: calc((1 - var(--open)) * (100% - 2rem) + var(--open) * 50%);
+  --inset-x: 14px;
+  --inset-y: 12.5px;
+  --over: 3px;
+  --nudge: 4.5px;
+  --pivot: calc((1 - var(--open)) * (100% - 21.5px) + var(--open) * 50%);
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1.75rem;
+  gap: 20px;
+  height: 40px;
   overflow: hidden;
   background-color: var(--color-obsidian);
   color: var(--color-alabaster);
-  border: 1px solid var(--color-obsidian);
-  padding: 0.9rem 1.25rem;
-  font-family: var(--font-mono);
+  padding: 0 14px;
+  font-family: var(--font-sans);
+  font-weight: 400;
   font-size: 11px;
-  letter-spacing: 0.2em;
+  line-height: 1;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
-  transition: --open 650ms cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+  transition: --open 680ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .ml-btn:hover,
 .ml-btn:focus-visible {
   --open: 1;
+}
+
+.ml-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.ml-btn__glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--color-obsidian);
+  transform: translateX(calc(var(--open) * var(--nudge)));
 }
 
 .ml-btn__face {
@@ -120,6 +145,7 @@
   );
   transform: rotate(calc(var(--open) * 180deg));
   transform-origin: var(--pivot) 50%;
+  pointer-events: none;
 }
 
 .ml-btn__rider {
@@ -128,10 +154,21 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1.75rem;
-  padding: 0.9rem 1.25rem;
+  gap: 20px;
+  padding: 0 14px;
   transform: rotate(calc(var(--open) * -180deg));
   transform-origin: var(--pivot) 50%;
+}
+
+.ml-btn__rider .ml-btn__glyph {
+  color: var(--color-obsidian);
+}
+
+.ml-btn__border {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--color-obsidian);
+  pointer-events: none;
 }
 
 .ml-btn--light {
@@ -139,8 +176,16 @@
   color: var(--color-obsidian);
 }
 
+.ml-btn--light .ml-btn__glyph {
+  color: var(--color-alabaster);
+}
+
 .ml-btn--light .ml-btn__face {
   background-color: var(--color-obsidian);
+  color: var(--color-alabaster);
+}
+
+.ml-btn--light .ml-btn__rider .ml-btn__glyph {
   color: var(--color-alabaster);
 }
 

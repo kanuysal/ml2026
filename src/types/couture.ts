@@ -84,7 +84,11 @@ export interface HomepagePopupConfig {
   body: LocalizedString;
   ctaText: LocalizedString;
   ctaUrl: string;
+  secondaryCtaText?: LocalizedString;
+  secondaryCtaUrl?: string;
+  mediaMode?: 'none' | 'image' | 'video';
   imageUrl?: string;
+  videoUrl?: string;
   delaySeconds: number;
   autoCloseSeconds: number;
   align: 'left' | 'center' | 'right';
@@ -120,4 +124,8 @@ export interface SiteConfig {
   categories: CategoryDefinition[];
   popup: HomepagePopupConfig;
   attributePool?: AttributePoolConfig;
+  displayPreferences?: {
+    defaultCollectionView?: 'auto' | 'sphere' | 'grid';
+    mobileHeroMotion?: 'auto' | 'on' | 'off';
+  };
 }

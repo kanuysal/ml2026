@@ -8,8 +8,56 @@ interface Props {
 
 const { locale } = Astro.props;
 const popup = siteConfig.popup;
-const hasImage = Boolean(popup.imageUrl && popup.imageUrl.trim().length > 0);
-const hasCta = Boolean((popup.ctaText[locale] || popup.ctaText.tr || '').trim() && popup.ctaUrl?.trim());
+
+const rawImage = popup.imageUrl?.trim() || '';
+const rawVideo = popup.videoUrl?.trim() || '';
+const mode = popup.mediaMode;
+
+const showVideo =
+  mode === 'video'
+    ? Boolean(rawVideo)
+    : mode !== 'none' && mode !== 'image' && Boolean(rawVideo);
+const showImage =
+  !showVideo &&
+  (mode === 'image' ? Boolean(rawImage) : mode !== 'none' && Boolean(rawImage));
+
+function getVideoEmbedUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url, 'https://minalidya.com');
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.split('/').filter(Boolean)[0];
+      return id ? `https://www.youtube.com/embed/${id}?rel=0` : null;
+    }
+    if (host.includes('youtube.com')) {
+      const v = parsed.searchParams.get('v');
+      if (v) return `https://www.youtube.com/embed/${v}?rel=0`;
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      if ((parts[0] === 'shorts' || parts[0] === 'embed') && parts[1]) {
+        return `https://www.youtube.com/embed/${parts[1]}?rel=0`;
+      }
+    }
+    if (host.includes('vimeo.com')) {
+      const id = parsed.pathname.split('/').filter(Boolean).pop();
+      if (id && /^\d+$/.test(id)) return `https://player.vimeo.com/video/${id}`;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+const embedUrl = showVideo ? getVideoEmbedUrl(rawVideo) : null;
+
+const primaryLabel = (popup.ctaText?.[locale] || popup.ctaText?.tr || '').trim();
+const primaryUrl = (popup.ctaUrl || '').trim();
+const hasPrimaryCta = Boolean(primaryLabel && primaryUrl);
+
+const secondaryLabel = (popup.secondaryCtaText?.[locale] || popup.secondaryCtaText?.tr || '').trim();
+const secondaryUrl = (popup.secondaryCtaUrl || '').trim();
+const hasSecondaryCta = Boolean(secondaryLabel && secondaryUrl);
+
+const isExternal = (u: string) => /^https?:\/\//i.test(u);
 
 const fontClass =
   popup.fontFamily === 'cinzel'
@@ -36,8 +84,11 @@ const themeClass =
     : popup.theme === 'champagne'
       ? 'bg-[#C5A880]/95 text-[#0D0D0D] border-[#0D0D0D] backdrop-blur-md'
       : popup.theme === 'frosted'
-        ? 'bg-[#FAF8F5]/88 text-[#0D0D0D] border-[#0D0D0D] backdrop-blur-xl'
+        ? 'bg-[#FAF8F5]/90 text-[#0D0D0D] border-[#0D0D0D] backdrop-blur-xl'
         : 'bg-[#FAF8F5] text-[#0D0D0D] border-[#0D0D0D]';
+
+const maxWidthClass =
+  showVideo || (hasPrimaryCta && hasSecondaryCta) ? 'max-w-[470px]' : 'max-w-[400px]';
 ---
 
 {popup.enabled && (
@@ -57,7 +108,8 @@ const themeClass =
     <aside
       id="ml-homepage-popup"
       class:list={[
-        'w-full max-w-[400px] border p-[22px] shadow-none translate-y-[12px] transition-transform duration-[550ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
+        'w-full max-h-[90dvh] overflow-y-auto border p-[22px] shadow-none translate-y-[12px] transition-transform duration-[550ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
+        maxWidthClass,
         themeClass,
       ]}
     >
@@ -75,10 +127,35 @@ const themeClass =
         </button>
       </div>
 
-      {hasImage && (
+      {showVideo && (
+        <div class="mt-[14px] aspect-video w-full overflow-hidden border border-[rgba(13,13,13,0.18)] bg-[#0D0D0D]">
+          {embedUrl ? (
+            <iframe
+              id="ml-popup-iframe"
+              src={embedUrl}
+              title={popup.title[locale] || popup.title.tr}
+              allow="autoplay; fullscreen; picture-in-picture"
+              allowfullscreen
+              class="h-full w-full border-0"
+            />
+          ) : (
+            <video
+              id="ml-popup-video"
+              src={rawVideo}
+              poster={rawImage || undefined}
+              controls
+              playsinline
+              preload="metadata"
+              class="h-full w-full object-cover"
+            />
+          )}
+        </div>
+      )}
+
+      {showImage && (
         <div class="mt-[14px] aspect-[4/3] w-full overflow-hidden border border-[rgba(13,13,13,0.16)] bg-[#F3EFEA]">
           <img
-            src={popup.imageUrl}
+            src={rawImage}
             alt={popup.title[locale] || popup.title.tr}
             loading="lazy"
             class="h-full w-full object-cover object-top"
@@ -94,16 +171,53 @@ const themeClass =
         {popup.body[locale] || popup.body.tr}
       </p>
 
-      {hasCta && (
-        <a
-          href={popup.ctaUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="mt-[18px] inline-flex w-full items-center justify-between border border-[#0D0D0D] bg-[#0D0D0D] px-[16px] py-[12px] font-mono text-[11px] tracking-[0.2em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D] hover:border-[#C5A880] transition-colors"
+      {(hasPrimaryCta || hasSecondaryCta) && (
+        <div
+          class:list={[
+            'mt-[18px] grid gap-[10px]',
+            hasPrimaryCta && hasSecondaryCta ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1',
+          ]}
         >
-          <span>{popup.ctaText[locale] || popup.ctaText.tr}</span>
-          <span>↗</span>
-        </a>
+          {hasPrimaryCta && (
+            <a
+              href={primaryUrl}
+              target={isExternal(primaryUrl) ? '_blank' : undefined}
+              rel={isExternal(primaryUrl) ? 'noopener noreferrer' : undefined}
+              class="ml-btn w-full"
+              style="padding: 0 12px; gap: 10px;"
+            >
+              <span class="truncate">{primaryLabel}</span>
+              <span class="ml-btn__glyph" aria-hidden="true">↗</span>
+              <span class="ml-btn__face" aria-hidden="true">
+                <span class="ml-btn__rider" style="padding: 0 12px; gap: 10px;">
+                  <span class="truncate">{primaryLabel}</span>
+                  <span class="ml-btn__glyph">↗</span>
+                </span>
+              </span>
+              <span class="ml-btn__border" aria-hidden="true" />
+            </a>
+          )}
+
+          {hasSecondaryCta && (
+            <a
+              href={secondaryUrl}
+              target={isExternal(secondaryUrl) ? '_blank' : undefined}
+              rel={isExternal(secondaryUrl) ? 'noopener noreferrer' : undefined}
+              class="ml-btn ml-btn--light w-full"
+              style="padding: 0 12px; gap: 10px;"
+            >
+              <span class="truncate">{secondaryLabel}</span>
+              <span class="ml-btn__glyph" aria-hidden="true">▶</span>
+              <span class="ml-btn__face" aria-hidden="true">
+                <span class="ml-btn__rider" style="padding: 0 12px; gap: 10px;">
+                  <span class="truncate">{secondaryLabel}</span>
+                  <span class="ml-btn__glyph">▶</span>
+                </span>
+              </span>
+              <span class="ml-btn__border" aria-hidden="true" />
+            </a>
+          )}
+        </div>
       )}
     </aside>
   </div>
@@ -122,11 +236,23 @@ const themeClass =
 
     let autoCloseTimer: number | undefined;
 
+    const stopPlayback = () => {
+      const videoEl = document.getElementById('ml-popup-video') as HTMLVideoElement | null;
+      if (videoEl && !videoEl.paused) {
+        videoEl.pause();
+      }
+      const iframeEl = document.getElementById('ml-popup-iframe') as HTMLIFrameElement | null;
+      if (iframeEl?.src) {
+        iframeEl.src = iframeEl.src;
+      }
+    };
+
     const dismiss = () => {
       if (autoCloseTimer !== undefined) {
         window.clearTimeout(autoCloseTimer);
         autoCloseTimer = undefined;
       }
+      stopPlayback();
       backdropEl.classList.add('opacity-0');
       popupEl.classList.add('translate-y-[12px]');
       try {

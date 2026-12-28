@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import rawSiteConfig from '../../data/site-config.json';
 import { BRAND_LOGO_PATH, BRAND_LOGO_VIEWBOX } from '../../lib/brand-logo';
 import { readStoredLine, setActiveCoutureLine, type ActiveCoutureLine } from '../../lib/line-state';
+import { saveManualLocalePreference } from '../../lib/locale-pref';
+import { AtelierButton } from './AtelierButton';
 import { SphereGallery, type SphereOrientationSnapshot } from './sphere-gallery';
 import { TextRoll } from './text-roll';
 import { PlusIcon, useLocalTime } from './ui-primitives';
@@ -14,7 +16,7 @@ type DefaultCollectionViewPref = 'auto' | 'sphere' | 'grid';
 
 const CONFIGURED_DEFAULT_VIEW: DefaultCollectionViewPref =
   (rawSiteConfig as { displayPreferences?: { defaultCollectionView?: DefaultCollectionViewPref } })
-    .displayPreferences?.defaultCollectionView ?? 'auto';
+    .displayPreferences?.defaultCollectionView ?? 'grid';
 
 function detectDefaultGridMode(): boolean {
   if (CONFIGURED_DEFAULT_VIEW === 'grid') return true;
@@ -127,6 +129,8 @@ export interface AtelierSphereAppProps {
     quote: string;
     emptyState: string;
     searchLabel?: string;
+    languageLabel?: string;
+    viewModeLabel?: string;
   };
 }
 
@@ -307,12 +311,12 @@ export function AtelierSphereApp({
   };
 
   return (
-    <div className="relative min-h-dvh w-full bg-[#FAF8F5] text-[#0D0D0D] font-bold text-xs uppercase leading-[1.15em]">
-      <nav className="fixed inset-x-0 top-0 z-50 grid grid-cols-6 gap-2 px-3 pt-3 pb-12 bg-gradient-to-b from-[#FAF8F5] via-[#FAF8F5]/85 to-transparent">
-        <div className="col-span-2 md:col-span-1 self-start flex flex-col gap-1">
+    <div className="relative min-h-dvh w-full bg-[#FAF8F5] text-[#0D0D0D] font-normal text-xs uppercase leading-[1.15em]">
+      <nav className="fixed inset-x-0 top-0 z-50 flex flex-wrap items-start justify-between gap-3 px-4 pt-3 pb-10 bg-gradient-to-b from-[#FAF8F5] via-[#FAF8F5]/90 to-transparent">
+        <div className="flex items-center gap-2.5">
           <a
             href={homeHref}
-            className="w-fit inline-flex items-center gap-1.5 hover:bg-[#0D0D0D] hover:text-[#FAF8F5] px-1 py-0.5 transition-colors"
+            className="w-fit inline-flex items-center gap-1.5 hover:bg-[#0D0D0D] hover:text-[#FAF8F5] px-1.5 py-2 transition-colors font-normal"
           >
             <svg viewBox={BRAND_LOGO_VIEWBOX} fill="currentColor" aria-hidden="true" className="w-3.5 h-4 shrink-0">
               <g transform="translate(0,426) scale(0.1,-0.1)">
@@ -324,81 +328,59 @@ export function AtelierSphereApp({
               ↑
             </span>
           </a>
-          <button
-            type="button"
+          <AtelierButton
+            compact
+            label={gridMode ? labels.viewSphere : labels.viewGrid}
+            variant={gridMode ? 'light' : 'dark'}
+            glyph={gridMode ? '✦' : '▦'}
             onClick={() => setGridMode((v) => !v)}
-            className="w-fit text-[#0D0D0D]/55 hover:text-[#0D0D0D] cursor-pointer px-1"
-          >
-            {gridMode ? labels.viewSphere : labels.viewGrid}
-          </button>
+          />
         </div>
 
-        <PlusIcon className="hidden md:block col-start-3 justify-self-start" />
+        <PlusIcon className="hidden lg:block self-center opacity-50" />
 
-        <div className="col-span-2 md:col-span-1 md:col-start-4 flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
+        <div className="flex flex-col items-center gap-1">
+          <div className="flex items-center gap-1.5">
+            <AtelierButton
+              compact
+              label={labels.classic}
+              variant={activeLine === 'classic' ? 'dark' : 'light'}
+              glyph="+"
               onClick={() => switchLine('classic')}
-              className={`cursor-pointer px-1.5 py-0.5 ${
-                activeLine === 'classic'
-                  ? 'bg-[#0D0D0D] text-[#FAF8F5]'
-                  : 'text-[#0D0D0D]/60 hover:text-[#0D0D0D]'
-              }`}
-            >
-              {labels.classic}
-            </button>
-            <button
-              type="button"
+            />
+            <AtelierButton
+              compact
+              label={labels.modest}
+              variant={activeLine === 'modest' ? 'dark' : 'light'}
+              glyph="+"
               onClick={() => switchLine('modest')}
-              className={`cursor-pointer px-1.5 py-0.5 ${
-                activeLine === 'modest'
-                  ? 'bg-[#0D0D0D] text-[#FAF8F5]'
-                  : 'text-[#0D0D0D]/60 hover:text-[#0D0D0D]'
-              }`}
-            >
-              {labels.modest}
-            </button>
+            />
           </div>
-          <p className="text-[#0D0D0D]/70 px-1 truncate">
+          <p className="text-[#0D0D0D]/70 font-normal text-[11px] tracking-[0.12em] truncate">
             {currentCatMeta?.displayLabel ?? activeCategory} · {String(scopedProducts.length).padStart(2, '0')}
           </p>
         </div>
 
-        <PlusIcon className="hidden md:block col-start-5 justify-self-end" />
+        <PlusIcon className="hidden lg:block self-center opacity-50" />
 
-        <div className="col-span-2 md:col-span-1 col-start-5 md:col-start-6 text-right flex flex-col items-end gap-1">
-          <button
-            type="button"
+        <div className="flex items-center gap-1.5">
+          <AtelierButton
+            compact
+            label={labels.searchLabel ?? 'ARA'}
+            variant="light"
+            glyph="⌕"
+            dataSpotlightTrigger
+            dataSpotlightLocale={locale}
+          />
+          <AtelierButton
+            compact
+            label={drawerOpen ? labels.filterClose : labels.filterTrigger}
+            variant="dark"
+            glyph={drawerOpen ? '✕' : '☰'}
+            ariaExpanded={drawerOpen}
             onClick={() => setDrawerOpen((v) => !v)}
-            className="bg-[#0D0D0D] text-[#FAF8F5] px-2.5 py-1 hover:bg-[#C5A880] hover:text-[#0D0D0D] transition-colors cursor-pointer"
-          >
-            {drawerOpen ? `✕ ${labels.filterClose}` : `☰ ${labels.filterTrigger}`}
-          </button>
-          <div className="flex items-start gap-2">
-            <div className="flex flex-col items-stretch gap-1">
-              <div className="flex gap-1 border border-[rgba(13,13,13,0.16)] bg-[#FAF8F5]/80 px-1.5 py-0.5">
-                {locales.map((l) => (
-                  <a
-                    key={l.code}
-                    href={l.href}
-                    className={l.code === locale ? 'underline' : 'opacity-50 hover:opacity-100'}
-                  >
-                    {l.label}
-                  </a>
-                ))}
-              </div>
-              <button
-                type="button"
-                data-spotlight-trigger
-                data-spotlight-locale={locale}
-                className="w-full cursor-pointer border border-[#0D0D0D] bg-[#FAF8F5] px-1.5 py-0.5 text-center font-mono text-[9px] tracking-[0.14em] uppercase text-[#0D0D0D] hover:bg-[#0D0D0D] hover:text-[#FAF8F5] transition-colors"
-              >
-                ⌕ {labels.searchLabel ?? 'ARA'}
-              </button>
-            </div>
-            <span className="hidden sm:inline opacity-55 pt-1">{time}</span>
-          </div>
+          />
+          <span className="hidden xl:inline opacity-50 pl-1 font-normal">{time}</span>
         </div>
       </nav>
 
@@ -408,41 +390,69 @@ export function AtelierSphereApp({
           className="fixed top-0 right-0 z-50 h-dvh w-full max-w-md overflow-y-auto border-l border-[#0D0D0D] bg-[#FAF8F5]/95 p-6 backdrop-blur-md text-[#0D0D0D]"
         >
           <div className="flex items-center justify-between border-b border-[rgba(13,13,13,0.12)] pb-4">
-            <span className="font-mono text-[11px] tracking-[0.2em]">
+            <span className="font-mono text-[11px] font-normal tracking-[0.16em]">
               01 // {labels.filterTrigger}
             </span>
-            <button
-              type="button"
+            <AtelierButton
+              compact
+              label={labels.filterClose}
+              variant="light"
+              glyph="✕"
               onClick={() => setDrawerOpen(false)}
-              className="border border-[#0D0D0D] px-3 py-1 cursor-pointer hover:bg-[#0D0D0D] hover:text-[#FAF8F5]"
-            >
-              ✕ {labels.filterClose}
-            </button>
+            />
           </div>
 
           <div className="mt-6">
-            <p className="font-mono text-[10px] tracking-[0.2em] opacity-60 mb-2">
+            <p className="font-mono text-[10px] font-normal tracking-[0.18em] opacity-60 mb-2">
+              {labels.viewModeLabel ?? 'GÖRÜNÜM MODU'}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <AtelierButton
+                compact
+                label={labels.viewGrid}
+                variant={gridMode ? 'dark' : 'light'}
+                glyph="▦"
+                className="w-full"
+                onClick={() => {
+                  setGridMode(true);
+                  setDrawerOpen(false);
+                }}
+              />
+              <AtelierButton
+                compact
+                label={labels.viewSphere}
+                variant={!gridMode ? 'dark' : 'light'}
+                glyph="✦"
+                className="w-full"
+                onClick={() => {
+                  setGridMode(false);
+                  setDrawerOpen(false);
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="mt-6">
+            <p className="font-mono text-[10px] font-normal tracking-[0.18em] opacity-60 mb-2">
               {labels.lineLabel}
             </p>
-            <div className="grid grid-cols-2 border border-[#0D0D0D]">
-              <button
-                type="button"
+            <div className="grid grid-cols-2 gap-2">
+              <AtelierButton
+                compact
+                label={labels.filterClassic}
+                variant={activeLine === 'classic' ? 'dark' : 'light'}
+                glyph="+"
+                className="w-full"
                 onClick={() => switchLine('classic')}
-                className={`py-3 cursor-pointer ${
-                  activeLine === 'classic' ? 'bg-[#0D0D0D] text-[#FAF8F5]' : 'hover:bg-[#F3EFEA]'
-                }`}
-              >
-                {labels.filterClassic}
-              </button>
-              <button
-                type="button"
+              />
+              <AtelierButton
+                compact
+                label={labels.filterModest}
+                variant={activeLine === 'modest' ? 'dark' : 'light'}
+                glyph="+"
+                className="w-full"
                 onClick={() => switchLine('modest')}
-                className={`py-3 cursor-pointer ${
-                  activeLine === 'modest' ? 'bg-[#0D0D0D] text-[#FAF8F5]' : 'hover:bg-[#F3EFEA]'
-                }`}
-              >
-                {labels.filterModest}
-              </button>
+              />
             </div>
           </div>
 
@@ -506,7 +516,7 @@ export function AtelierSphereApp({
             </div>
 
             <label className="flex items-center justify-between border border-[rgba(13,13,13,0.15)] p-3 cursor-pointer">
-              <span className="font-mono text-[11px]">{labels.runwayOnly}</span>
+              <span className="font-mono text-[11px] font-normal">{labels.runwayOnly}</span>
               <input
                 type="checkbox"
                 checked={runwayOnly}
@@ -519,6 +529,27 @@ export function AtelierSphereApp({
                 className="h-4 w-4 accent-[#0D0D0D]"
               />
             </label>
+
+            {/* Language Switcher inside Filter & Category Side Menu */}
+            <div className="border-t border-[rgba(13,13,13,0.12)] pt-5">
+              <p className="font-mono text-[10px] font-normal tracking-[0.18em] opacity-60 mb-2">
+                {labels.languageLabel ?? 'DİL SEÇİMİ'}
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {locales.map((l) => (
+                  <AtelierButton
+                    key={l.code}
+                    compact
+                    label={l.label}
+                    href={l.href}
+                    variant={l.code === locale ? 'dark' : 'light'}
+                    glyph="↗"
+                    className="w-full"
+                    onClick={() => saveManualLocalePreference(l.code)}
+                  />
+                ))}
+              </div>
+            </div>
           </div>
         </aside>
       )}
@@ -529,7 +560,7 @@ export function AtelierSphereApp({
             {sphereItems.length > 0 ? (
               <SphereGallery
                 key={`${activeLine}-${activeCategory}-${activeFabric}-${runwayOnly}`}
-                lensBlur={0.55}
+                lensBlur={0.26}
                 reveal={!skipReveal}
                 initialActiveTile={restoredIndex}
                 initialOrientation={orientationRef.current}
@@ -540,7 +571,7 @@ export function AtelierSphereApp({
               />
             ) : (
               <div className="fixed inset-0 flex items-center justify-center p-6">
-                <p className="border border-[#0D0D0D] bg-[#F3EFEA] px-6 py-4 font-mono text-xs">
+                <p className="border border-[#0D0D0D] bg-[#F3EFEA] px-6 py-4 font-mono text-xs font-normal">
                   {labels.emptyState}
                 </p>
               </div>
@@ -584,13 +615,13 @@ export function AtelierSphereApp({
                     {focusedProduct.title}
                   </h2>
                 </div>
-                <a
+                <AtelierButton
+                  label={labels.openMagazine}
                   href={focusedProduct.url}
+                  variant="dark"
+                  glyph="↗"
                   onClick={() => snapshotBeforeProductNavigate(focusedProduct.slug)}
-                  className="shrink-0 border border-[#0D0D0D] bg-[#0D0D0D] px-5 py-3 font-mono text-[11px] tracking-[0.2em] text-[#FAF8F5] hover:bg-[#C5A880] hover:text-[#0D0D0D] transition-colors"
-                >
-                  {labels.openMagazine} ↗
-                </a>
+                />
               </div>
             ) : (
               <p className="mx-auto max-w-md text-center whitespace-normal font-normal normal-case text-xs text-[#0D0D0D]/75">

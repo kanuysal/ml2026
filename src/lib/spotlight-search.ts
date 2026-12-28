@@ -181,8 +181,13 @@ class SpotlightSearchController {
 
     panel.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid rgba(13,13,13,0.14);background:#F3EFEA;">
-        <span data-sp-status style="font-family:'JetBrains Mono','Sometype Mono',monospace;font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:#0D0D0D;"></span>
-        <button type="button" data-sp-close style="cursor:pointer;border:1px solid #0D0D0D;background:#FAF8F5;color:#0D0D0D;padding:4px 10px;font-family:'JetBrains Mono','Sometype Mono',monospace;font-size:10px;letter-spacing:0.16em;text-transform:uppercase;">ESC / ✕</button>
+        <span data-sp-status style="font-family:'Outfit','Plus Jakarta Sans',sans-serif;font-weight:400;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#0D0D0D;"></span>
+        <button type="button" data-sp-close class="ml-btn ml-btn--light" style="height:32px;padding:0 10px;gap:10px;font-size:10px;">
+          <span>ESC</span>
+          <span class="ml-btn__glyph" aria-hidden="true">✕</span>
+          <span class="ml-btn__face" aria-hidden="true"><span class="ml-btn__rider" style="padding:0 10px;gap:10px;"><span>ESC</span><span class="ml-btn__glyph">✕</span></span></span>
+          <span class="ml-btn__border" aria-hidden="true"></span>
+        </button>
       </div>
       <div style="padding:14px 16px;border-bottom:1px solid rgba(13,13,13,0.14);background:#FAF8F5;">
         <input type="search" data-sp-input autocomplete="off" spellcheck="false" style="width:100%;border:1px solid #0D0D0D;background:#FFFFFF;color:#0D0D0D;padding:12px 14px;font-family:'Cormorant Garamond',Georgia,serif;font-size:20px;outline:none;border-radius:0px;" />
@@ -213,7 +218,12 @@ class SpotlightSearchController {
     const c = COPY[this.locale];
     this.inputEl.placeholder = c.placeholder;
     const closeBtn = this.panel.querySelector('[data-sp-close]');
-    if (closeBtn) closeBtn.textContent = c.close;
+    if (closeBtn) {
+      const firstSpan = closeBtn.querySelector('span');
+      const riderSpan = closeBtn.querySelector('.ml-btn__rider span');
+      if (firstSpan) firstSpan.textContent = c.close;
+      if (riderSpan) riderSpan.textContent = c.close;
+    }
 
     this.backdrop.style.display = 'block';
     this.panel.style.display = 'flex';
@@ -280,13 +290,13 @@ class SpotlightSearchController {
     }
 
     if (matches.length === 0) {
-      this.resultsEl.innerHTML = `<p style="padding:32px 12px;text-align:center;font-family:'JetBrains Mono','Sometype Mono',monospace;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:rgba(13,13,13,0.65);">${escapeHtml(c.noResults)}</p>`;
+      this.resultsEl.innerHTML = `<p style="padding:32px 12px;text-align:center;font-family:'Outfit','Plus Jakarta Sans',sans-serif;font-weight:400;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:rgba(13,13,13,0.65);">${escapeHtml(c.noResults)}</p>`;
       return;
     }
 
     const shown = matches.slice(0, 24);
     this.resultsEl.innerHTML = `
-      ${!query ? `<p style="margin:0 0 12px;font-family:'JetBrains Mono','Sometype Mono',monospace;font-size:10px;letter-spacing:0.16em;text-transform:uppercase;color:rgba(13,13,13,0.58);">${escapeHtml(c.hint)}</p>` : ''}
+      ${!query ? `<p style="margin:0 0 12px;font-family:'Outfit','Plus Jakarta Sans',sans-serif;font-weight:400;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:rgba(13,13,13,0.58);">${escapeHtml(c.hint)}</p>` : ''}
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px;">
         ${shown
           .map((item) => {
@@ -302,11 +312,11 @@ class SpotlightSearchController {
               <a href="${escapeHtml(href)}" style="display:flex;flex-direction:column;border:1px solid rgba(13,13,13,0.16);background:#F3EFEA;text-decoration:none;color:#0D0D0D;transition:border-color 0.2s;">
                 <div style="position:relative;aspect-ratio:3/4;overflow:hidden;background:#FAF8F5;">
                   <img src="${escapeHtml(item.thumb)}" alt="${escapeHtml(title)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;object-position:top;display:block;" />
-                  ${item.hasVideo ? `<span style="position:absolute;top:6px;right:6px;background:#C5A880;color:#0D0D0D;padding:2px 6px;font-family:'JetBrains Mono','Sometype Mono',monospace;font-size:9px;letter-spacing:0.12em;">${escapeHtml(c.runwayTag)}</span>` : ''}
+                  ${item.hasVideo ? `<span style="position:absolute;top:6px;right:6px;background:#C5A880;color:#0D0D0D;padding:2px 6px;font-family:'Outfit','Plus Jakarta Sans',sans-serif;font-weight:500;font-size:9px;letter-spacing:0.12em;">${escapeHtml(c.runwayTag)}</span>` : ''}
                 </div>
                 <div style="padding:10px;border-top:1px solid rgba(13,13,13,0.12);display:flex;flex-direction:column;gap:4px;">
                   <span style="font-family:'Cormorant Garamond',Georgia,serif;font-size:16px;font-weight:600;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(title)}</span>
-                  <span style="font-family:'JetBrains Mono','Sometype Mono',monospace;font-size:9px;letter-spacing:0.12em;color:#8a6d43;">${escapeHtml(lineLabel)}</span>
+                  <span style="font-family:'Outfit','Plus Jakarta Sans',sans-serif;font-weight:400;font-size:9px;letter-spacing:0.12em;color:#8a6d43;">${escapeHtml(lineLabel)}</span>
                 </div>
               </a>
             `;

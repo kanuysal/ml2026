@@ -247,7 +247,15 @@
       "es": "RESERVAR CITA"
     },
     "ctaUrl": "https://wa.me/905421131641",
+    "secondaryCtaText": {
+      "tr": "PROVA NASIL YAPILIR?",
+      "en": "FITTING GUIDE VIDEO",
+      "es": "¿CÓMO SE HACE LA PRUEBA?"
+    },
+    "secondaryCtaUrl": "",
+    "mediaMode": "none",
     "imageUrl": "",
+    "videoUrl": "",
     "delaySeconds": 4,
     "autoCloseSeconds": 0,
     "align": "right",
@@ -326,5 +334,9 @@
     "silhouettes": [
       "Düz Kesim"
     ]
+  },
+  "displayPreferences": {
+    "defaultCollectionView": "grid",
+    "mobileHeroMotion": "auto"
   }
 }

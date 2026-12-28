@@ -25,11 +25,14 @@ export const onRequestGet: PagesFunction<StudioEnv> = async ({ request, env }) =
   }
 
   try {
-    const [col, cfg, repoMediaFiles, thumbFiles] = await Promise.all([
+    const [col, cfg, repoMediaFiles, thumbFiles, videoFiles] = await Promise.all([
       readGithubJsonFile(env, 'src/data/collection.json'),
       readGithubJsonFile(env, 'src/data/site-config.json'),
       listGithubDirectoryFiles(env, 'public/uploads/couture').catch(() => [] as string[]),
       listGithubDirectoryFiles(env, 'public/uploads/couture/thumbs').catch(() => [] as string[]),
+      listGithubDirectoryFiles(env, 'public/uploads/videos', /\.(mp4|webm|mov|m4v)$/i).catch(
+        () => [] as string[]
+      ),
     ]);
 
     const mediaSet = new Set<string>(repoMediaFiles);
@@ -58,6 +61,7 @@ export const onRequestGet: PagesFunction<StudioEnv> = async ({ request, env }) =
       config: cfg.content,
       mediaFiles: Array.from(mediaSet).sort(),
       thumbFiles,
+      videoFiles,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'GitHub read error';

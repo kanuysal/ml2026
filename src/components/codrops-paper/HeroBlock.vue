@@ -38,25 +38,21 @@
       </p>
 
       <div class="flex flex-wrap items-center" style="gap: 1rem;">
-        <button
-          type="button"
-          class="paper-mono cursor-pointer border border-[#0D0D0D] uppercase transition-colors"
-          style="padding: 1rem 1.8rem; font-size: 1.15rem; letter-spacing: 0.08em;"
-          :class="activeLine === 'classic' ? 'bg-[#0D0D0D] text-[#FAF8F5]' : 'bg-transparent text-[#0D0D0D] hover:bg-[#F3EFEA]'"
+        <site-button
+          compact
+          :label="`01 // ${classicLabel} (${classicCount})`"
+          :variant="activeLine === 'classic' ? 'dark' : 'light'"
+          glyph="+"
           @click="$emit('change-line', 'classic')"
-        >
-          01 // {{ classicLabel }} ({{ classicCount }})
-        </button>
+        />
 
-        <button
-          type="button"
-          class="paper-mono cursor-pointer border border-[#0D0D0D] uppercase transition-colors"
-          style="padding: 1rem 1.8rem; font-size: 1.15rem; letter-spacing: 0.08em;"
-          :class="activeLine === 'modest' ? 'bg-[#0D0D0D] text-[#FAF8F5]' : 'bg-transparent text-[#0D0D0D] hover:bg-[#F3EFEA]'"
+        <site-button
+          compact
+          :label="`02 // ${modestLabel} (${modestCount})`"
+          :variant="activeLine === 'modest' ? 'dark' : 'light'"
+          glyph="+"
           @click="$emit('change-line', 'modest')"
-        >
-          02 // {{ modestLabel }} ({{ modestCount }})
-        </button>
+        />
       </div>
     </div>
   </section>
@@ -65,6 +61,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import gsap from 'gsap';
+import SiteButton from './SiteButton.vue';
 import { getHand, getScrollY, isMouseMode, onWrite } from './runtime';
 
 const props = defineProps<{

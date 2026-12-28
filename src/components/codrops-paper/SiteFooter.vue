@@ -40,6 +40,23 @@
           </gl-text>
 
           <site-button :label="ctaLabel" :to="whatsappUrl" :external="true" />
+
+          <div class="flex flex-wrap items-center pt-2" style="gap: 0.6rem;">
+            <span class="paper-mono uppercase text-[#0D0D0D]/55" style="font-size: 1.05rem;">
+              {{ languageLabel }}:
+            </span>
+            <a
+              v-for="loc in locales"
+              :key="loc.code"
+              :href="loc.href"
+              class="paper-mono border px-2.5 py-1 uppercase transition-colors"
+              style="font-size: 1.05rem;"
+              :class="loc.code === locale ? 'border-[#0D0D0D] bg-[#0D0D0D] text-[#FAF8F5]' : 'border-[rgba(13,13,13,0.2)] text-[#0D0D0D] hover:border-[#0D0D0D]'"
+              @click="saveManualLocalePreference(loc.code)"
+            >
+              {{ loc.label }}
+            </a>
+          </div>
         </div>
       </div>
 
@@ -80,6 +97,7 @@ import { fontsReady, useDomGl } from '@lama/domgl';
 import SiteButton from './SiteButton.vue';
 import { onWrite } from './runtime';
 import { BRAND_LOGO_PATH, BRAND_LOGO_VIEWBOX } from '../../lib/brand-logo';
+import { saveManualLocalePreference } from '../../lib/locale-pref';
 
 export interface FooterGroup {
   title: string;
@@ -88,6 +106,8 @@ export interface FooterGroup {
 
 const props = defineProps<{
   locale: string;
+  locales: Array<{ code: string; label: string; href: string }>;
+  languageLabel: string;
   groups: FooterGroup[];
   heritageLine: string;
   rightsLine: string;

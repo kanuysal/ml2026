@@ -62,9 +62,17 @@ const c = ui.cookies;
     <button
       id="ml-cookie-save"
       type="button"
-      class="w-full cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] py-[10px] font-mono text-[10px] tracking-[0.18em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D] hover:border-[#C5A880] transition-colors"
+      class="ml-btn w-full"
     >
-      {c.savePreferences}
+      <span>{c.savePreferences}</span>
+      <span class="ml-btn__glyph" aria-hidden="true">✓</span>
+      <span class="ml-btn__face" aria-hidden="true">
+        <span class="ml-btn__rider">
+          <span>{c.savePreferences}</span>
+          <span class="ml-btn__glyph">✓</span>
+        </span>
+      </span>
+      <span class="ml-btn__border" aria-hidden="true" />
     </button>
   </div>
 
@@ -72,23 +80,50 @@ const c = ui.cookies;
     <button
       id="ml-cookie-accept"
       type="button"
-      class="flex-1 cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] px-[12px] py-[10px] font-mono text-[10px] tracking-[0.16em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D] hover:border-[#C5A880] transition-colors whitespace-nowrap"
+      class="ml-btn flex-1"
+      style="padding: 0 12px; gap: 12px; font-size: 10px;"
     >
-      {c.acceptAll}
+      <span>{c.acceptAll}</span>
+      <span class="ml-btn__glyph" aria-hidden="true">+</span>
+      <span class="ml-btn__face" aria-hidden="true">
+        <span class="ml-btn__rider" style="padding: 0 12px; gap: 12px;">
+          <span>{c.acceptAll}</span>
+          <span class="ml-btn__glyph">+</span>
+        </span>
+      </span>
+      <span class="ml-btn__border" aria-hidden="true" />
     </button>
     <button
       id="ml-cookie-essential"
       type="button"
-      class="cursor-pointer border border-[#0D0D0D] bg-transparent px-[12px] py-[10px] font-mono text-[10px] tracking-[0.14em] text-[#0D0D0D] uppercase hover:bg-[#F3EFEA] transition-colors whitespace-nowrap"
+      class="ml-btn ml-btn--light"
+      style="padding: 0 12px; gap: 10px; font-size: 10px;"
     >
-      {c.essentialOnly}
+      <span>{c.essentialOnly}</span>
+      <span class="ml-btn__glyph" aria-hidden="true">→</span>
+      <span class="ml-btn__face" aria-hidden="true">
+        <span class="ml-btn__rider" style="padding: 0 12px; gap: 10px;">
+          <span>{c.essentialOnly}</span>
+          <span class="ml-btn__glyph">→</span>
+        </span>
+      </span>
+      <span class="ml-btn__border" aria-hidden="true" />
     </button>
     <button
       id="ml-cookie-manage"
       type="button"
-      class="cursor-pointer border border-[rgba(13,13,13,0.25)] bg-transparent px-[10px] py-[10px] font-mono text-[10px] tracking-[0.14em] text-[#0D0D0D]/75 uppercase hover:border-[#0D0D0D] hover:text-[#0D0D0D] transition-colors whitespace-nowrap"
+      class="ml-btn ml-btn--light"
+      style="padding: 0 10px; gap: 8px; font-size: 10px;"
     >
-      {c.manage}
+      <span>{c.manage}</span>
+      <span class="ml-btn__glyph" aria-hidden="true">☰</span>
+      <span class="ml-btn__face" aria-hidden="true">
+        <span class="ml-btn__rider" style="padding: 0 10px; gap: 8px;">
+          <span>{c.manage}</span>
+          <span class="ml-btn__glyph">☰</span>
+        </span>
+      </span>
+      <span class="ml-btn__border" aria-hidden="true" />
     </button>
   </div>
 </aside>

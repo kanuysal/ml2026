@@ -31,13 +31,13 @@ const DEFAULT_PROPS = {
   gap: 0.012,
   padding: 0.018,
   cornerRadius: 0.0,
-  lensBlur: 0.55,
+  lensBlur: 0.26,
   fov: 70,
-  tileColor: '#F3EFEA' as string | null,
+  tileColor: '#FAF8F5' as string | null,
   sphereColor: '#FAF8F5' as string,
   reveal: true,
-  revealDuration: 1.65,
-  focusDuration: 0.9,
+  revealDuration: 1.5,
+  focusDuration: 0.85,
   focusScale: 1.65,
   mouseParallax: 0.2,
 };
@@ -266,12 +266,12 @@ const TileMaterial = shaderMaterial(
 const LensBlurMaterial = shaderMaterial(
   {
     uScene: new THREE.Texture(),
-    uStrength: 0.16,
-    uRadius: 0.34,
-    uSmoothness: 0.5,
-    uDispersion: 0.28,
+    uStrength: 0.1,
+    uRadius: 0.42,
+    uSmoothness: 0.46,
+    uDispersion: 0.07,
     uMotion: 0,
-    uMotionStrength: 0.35,
+    uMotionStrength: 0.2,
   },
   /* glsl */ `
     varying vec2 vUv;
@@ -296,12 +296,13 @@ const LensBlurMaterial = shaderMaterial(
       vec2 toCenter = vUv - 0.5;
       float distanceFromCenter = length(toCenter);
 
-      float radius = uRadius * (1.0 - 0.7 * uMotion);
+      float radius = uRadius * (1.0 - 0.65 * uMotion);
       float mask = smoothstep(radius, radius + uSmoothness, distanceFromCenter);
       float amount = mask * mask * uStrength + mask * uMotion * uMotionStrength;
 
-      if (amount <= 0.0) {
+      if (amount <= 0.0001) {
         gl_FragColor = texture2D(uScene, vUv);
+        #include <colorspace_fragment>
         return;
       }
 
@@ -326,6 +327,7 @@ const LensBlurMaterial = shaderMaterial(
       }
 
       gl_FragColor = vec4(color / total, alpha / total);
+      #include <colorspace_fragment>
     }
   `
 );
@@ -350,10 +352,10 @@ function PostProcessing({
     useRef<THREE.Mesh<THREE.PlaneGeometry, InstanceType<typeof LensBlurMaterial>>>(null);
   const bounds = useRef({ width: 0, height: 0 });
   const motion = useRef({ previousZ: null as number | null, strength: 0 });
-  const fbo = useFBO(1, 1, { samples: 4 });
+  const fbo = useFBO(1, 1, { samples: 4, type: THREE.HalfFloatType });
 
   useLayoutEffect(() => {
-    fbo.texture.colorSpace = THREE.SRGBColorSpace;
+    fbo.texture.colorSpace = THREE.NoColorSpace;
   }, [fbo]);
 
   useLayoutEffect(() => {
@@ -924,7 +926,7 @@ function SphereScene({
 
     if (!reveal) {
       group.scale.set(1, 1, 1);
-      sphereMaterial.opacity = activeTile !== null ? 0 : 0.48;
+      sphereMaterial.opacity = activeTile !== null ? 0 : 0.3;
       group.rotation.set(orientation.tilt, orientation.spin, 0);
       camera.position.z = SCENE_DISTANCE * Math.max(1, size.height / size.width);
       setRevealComplete(true);
@@ -935,7 +937,7 @@ function SphereScene({
 
     const controls = animate([
       [group.scale, { x: 1, y: 1, z: 1 }, { duration: revealDuration, ease: REVEAL_EASING }],
-      [sphereMaterial, { opacity: 0.48 }, { duration: revealDuration, ease: REVEAL_EASING, at: 0 }],
+      [sphereMaterial, { opacity: 0.3 }, { duration: revealDuration, ease: REVEAL_EASING, at: 0 }],
       [group.rotation, { x: orientation.tilt }, { duration: revealDuration, ease: REVEAL_EASING, at: 0 }],
       [group.rotation, { y: orientation.spin }, { duration: revealDuration, ease: REVEAL_EASING, at: 0 }],
       [
@@ -978,7 +980,7 @@ function SphereScene({
     }
 
     if (sphereMaterial) {
-      animate(sphereMaterial, { opacity: focused ? 0 : 0.48 }, { duration: focusDuration, ease: FOCUS_EASING });
+      animate(sphereMaterial, { opacity: focused ? 0 : 0.3 }, { duration: focusDuration, ease: FOCUS_EASING });
     }
 
     const controls = animate([
@@ -1053,7 +1055,7 @@ function SphereScene({
         <meshBasicMaterial
           ref={sphereMaterialRef}
           transparent
-          opacity={reveal ? 0 : activeTile !== null ? 0 : 0.48}
+          opacity={reveal ? 0 : activeTile !== null ? 0 : 0.3}
           color={sphereColor}
         />
       </mesh>

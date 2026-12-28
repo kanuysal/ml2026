@@ -70,6 +70,8 @@
 
           <site-footer
             :locale="locale"
+            :locales="locales"
+            :language-label="copy.nav.language"
             :groups="footerGroups"
             :heritage-line="copy.heritageLine"
             :rights-line="copy.rightsLine"
@@ -134,6 +136,8 @@ export interface CodropsHomeProps {
       modest: string;
       appointment: string;
       search: string;
+      menu: string;
+      language: string;
     };
     heroSubline: string;
     featuredMarquee: string;

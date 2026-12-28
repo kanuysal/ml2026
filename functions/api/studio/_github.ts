@@ -120,7 +120,11 @@ export async function writeGithubTextFile(
   return { commitSha: result.commit?.sha };
 }
 
-export async function listGithubDirectoryFiles(env: StudioEnv, repoDir: string): Promise<string[]> {
+export async function listGithubDirectoryFiles(
+  env: StudioEnv,
+  repoDir: string,
+  extRegex: RegExp = /\.(webp|jpe?g|png)$/i
+): Promise<string[]> {
   const repo = env.GITHUB_REPO!.trim();
   const branch = (env.GITHUB_BRANCH || 'main').trim();
   const token = env.GITHUB_TOKEN!.trim();
@@ -133,7 +137,7 @@ export async function listGithubDirectoryFiles(env: StudioEnv, repoDir: string):
   const entries = (await res.json()) as Array<{ name: string; type: string }>;
   if (!Array.isArray(entries)) return [];
   return entries
-    .filter((e) => e.type === 'file' && /\.(webp|jpe?g|png)$/i.test(e.name))
+    .filter((e) => e.type === 'file' && extRegex.test(e.name))
     .map((e) => e.name)
     .sort();
 }

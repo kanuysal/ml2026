@@ -10,7 +10,7 @@ import {
 import { EffectComposer } from '@react-three/postprocessing';
 import { cancelFrame, type FrameData, frame } from 'motion';
 import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { type Camera, Scene, SRGBColorSpace, UnsignedByteType } from 'three';
+import { type Camera, NoToneMapping, Scene, SRGBColorSpace, UnsignedByteType } from 'three';
 import { effectTeleport, overlayTeleport, WebglPortal } from './webgl-portal';
 
 type WebglProviderProps = Omit<CanvasProps, 'children' | 'eventSource'> & {
@@ -164,6 +164,7 @@ export function WebglProvider({
             alpha: true,
             powerPreference: 'high-performance',
             outputColorSpace: SRGBColorSpace,
+            toneMapping: NoToneMapping,
             ...props.gl,
           }}
         >

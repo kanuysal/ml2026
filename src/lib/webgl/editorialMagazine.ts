@@ -180,12 +180,12 @@ async function renderFrontCoverCanvas(book: MagazineBookData): Promise<HTMLCanva
   ctx.fillText(masthead, CANVAS_W / 2, 92);
 
   ctx.fillStyle = '#C5A880';
-  ctx.font = '500 18px "JetBrains Mono", monospace';
+  ctx.font = '400 18px "Outfit", "Plus Jakarta Sans", sans-serif';
   ctx.fillText(book.issueLabel.toUpperCase(), CANVAS_W / 2, 132);
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#C5A880';
-  ctx.font = '500 19px "JetBrains Mono", monospace';
+  ctx.font = '400 19px "Outfit", "Plus Jakarta Sans", sans-serif';
   ctx.fillText(`${book.lineLabel.toUpperCase()}  ·  ${book.categoryLabel.toUpperCase()}`, 64, CANVAS_H - 148);
 
   ctx.fillStyle = '#FAF8F5';
@@ -209,7 +209,7 @@ function renderEditorialCanvas(book: MagazineBookData): HTMLCanvasElement {
   ctx.strokeRect(48, 48, CANVAS_W - 96, CANVAS_H - 96);
 
   ctx.fillStyle = '#C5A880';
-  ctx.font = '500 18px "JetBrains Mono", monospace';
+  ctx.font = '400 18px "Outfit", "Plus Jakarta Sans", sans-serif';
   ctx.fillText(`01 // ${book.editorialTitle.toUpperCase()}`, 84, 118);
 
   ctx.fillStyle = '#0D0D0D';
@@ -231,11 +231,11 @@ function renderEditorialCanvas(book: MagazineBookData): HTMLCanvasElement {
 
   visibleCanvasSpecs.slice(0, 7).forEach((row) => {
     ctx.fillStyle = 'rgba(13, 13, 13, 0.55)';
-    ctx.font = '500 17px "JetBrains Mono", monospace';
+    ctx.font = '400 16px "Outfit", "Plus Jakarta Sans", sans-serif';
     ctx.fillText(row.label.toUpperCase(), 84, tableY + 14);
 
     ctx.fillStyle = '#0D0D0D';
-    ctx.font = '500 22px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '400 21px "Outfit", "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText(row.value, CANVAS_W - 84, tableY + 14);
     ctx.textAlign = 'left';
@@ -250,7 +250,7 @@ function renderEditorialCanvas(book: MagazineBookData): HTMLCanvasElement {
 
   const masthead = book.locale === 'tr' ? 'Mina Lidya'.toLocaleUpperCase('tr-TR') : 'MINA LIDYA';
   ctx.fillStyle = 'rgba(13, 13, 13, 0.48)';
-  ctx.font = '400 15px "JetBrains Mono", monospace';
+  ctx.font = '400 15px "Outfit", "Plus Jakarta Sans", sans-serif';
   ctx.fillText(`${masthead} — HAUTE COUTURE`, 84, CANVAS_H - 78);
 
   return canvas;
@@ -277,7 +277,7 @@ async function renderPhotoPlateCanvas(
   ctx.strokeRect(48, 48, CANVAS_W - 96, CANVAS_H - 136);
 
   ctx.fillStyle = 'rgba(13, 13, 13, 0.55)';
-  ctx.font = '400 16px "JetBrains Mono", monospace';
+  ctx.font = '400 15px "Outfit", "Plus Jakarta Sans", sans-serif';
   ctx.fillText(`${title.toUpperCase()} // FOLIO ${String(pageNum).padStart(2, '0')}`, 48, CANVAS_H - 46);
 
   return canvas;
@@ -303,7 +303,7 @@ async function renderBackCoverCanvas(book: MagazineBookData): Promise<HTMLCanvas
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#C5A880';
-  ctx.font = '500 18px "JetBrains Mono", monospace';
+  ctx.font = '400 18px "Outfit", "Plus Jakarta Sans", sans-serif';
   ctx.fillText(book.colophonTitle.toUpperCase(), CANVAS_W / 2, 326);
 
   const masthead = book.locale === 'tr' ? 'Mina Lidya'.toLocaleUpperCase('tr-TR') : 'MINA LIDYA';
@@ -316,12 +316,12 @@ async function renderBackCoverCanvas(book: MagazineBookData): Promise<HTMLCanvas
   wrapTextCentered(ctx, book.colophonNote, CANVAS_W / 2, 476, 600, 38);
 
   ctx.fillStyle = '#C5A880';
-  ctx.font = '500 19px "JetBrains Mono", monospace';
+  ctx.font = '400 18px "Outfit", "Plus Jakarta Sans", sans-serif';
   ctx.fillText(book.showroomAddress, CANVAS_W / 2, 760);
   ctx.fillText(book.showroomPhone, CANVAS_W / 2, 804);
 
   ctx.fillStyle = 'rgba(250, 248, 245, 0.55)';
-  ctx.font = '400 16px "JetBrains Mono", monospace';
+  ctx.font = '400 15px "Outfit", "Plus Jakarta Sans", sans-serif';
   ctx.fillText('MINALIDYA.COM', CANVAS_W / 2, CANVAS_H - 120);
 
   return canvas;

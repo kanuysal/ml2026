@@ -8,6 +8,7 @@ const COLLECTION_PATH = path.join(ROOT_DIR, 'src', 'data', 'collection.json');
 const CONFIG_PATH = path.join(ROOT_DIR, 'src', 'data', 'site-config.json');
 const UPLOADS_DIR = path.join(ROOT_DIR, 'public', 'uploads', 'couture');
 const THUMBS_DIR = path.join(ROOT_DIR, 'public', 'uploads', 'couture', 'thumbs');
+const VIDEOS_DIR = path.join(ROOT_DIR, 'public', 'uploads', 'videos');
 
 async function resolveExpectedPin(): Promise<string> {
   if (process.env.STUDIO_PIN?.trim()) return process.env.STUDIO_PIN.trim();
@@ -69,11 +70,12 @@ export function studioDevPlugin(): Plugin {
           }
 
           if (urlPath === '/api/studio/state' && req.method === 'GET') {
-            const [colRaw, cfgRaw, dirEntries, thumbEntries] = await Promise.all([
+            const [colRaw, cfgRaw, dirEntries, thumbEntries, videoEntries] = await Promise.all([
               fs.readFile(COLLECTION_PATH, 'utf8'),
               fs.readFile(CONFIG_PATH, 'utf8'),
               fs.readdir(UPLOADS_DIR).catch(() => [] as string[]),
               fs.readdir(THUMBS_DIR).catch(() => [] as string[]),
+              fs.readdir(VIDEOS_DIR).catch(() => [] as string[]),
             ]);
 
             const parsedCol = JSON.parse(colRaw) as Array<{
@@ -101,6 +103,9 @@ export function studioDevPlugin(): Plugin {
             const thumbFiles = thumbEntries
               .filter((name) => /\.(webp|jpe?g|png)$/i.test(name))
               .sort();
+            const videoFiles = videoEntries
+              .filter((name) => /\.(mp4|webm|mov|m4v)$/i.test(name))
+              .sort();
 
             sendJson(res, 200, {
               ok: true,
@@ -110,6 +115,7 @@ export function studioDevPlugin(): Plugin {
               config: JSON.parse(cfgRaw),
               mediaFiles,
               thumbFiles,
+              videoFiles,
             });
             return;
           }
@@ -165,6 +171,33 @@ export function studioDevPlugin(): Plugin {
               fileName: safeName,
               url: `/uploads/couture/${safeName}`,
               thumbUrl: `/uploads/couture/thumbs/${safeName}`,
+            });
+            return;
+          }
+
+          if (urlPath === '/api/studio/upload-video' && req.method === 'POST') {
+            const body = await readJsonBody(req);
+            const rawName = String(body.fileName ?? '')
+              .replace(/[^a-zA-Z0-9._-]/g, '-')
+              .toLowerCase();
+            const safeName = /\.(mp4|webm|mov|m4v)$/i.test(rawName)
+              ? rawName
+              : `${rawName.replace(/\.[^.]+$/, '')}.mp4`;
+            const videoB64 = String(body.videoBase64 ?? '').replace(/^data:[^;]+;base64,/, '');
+
+            if (!safeName || !videoB64) {
+              sendJson(res, 400, { ok: false, error: 'fileName and videoBase64 required' });
+              return;
+            }
+
+            await fs.mkdir(VIDEOS_DIR, { recursive: true });
+            await fs.writeFile(path.join(VIDEOS_DIR, safeName), Buffer.from(videoB64, 'base64'));
+
+            sendJson(res, 200, {
+              ok: true,
+              mode: 'local',
+              fileName: safeName,
+              url: `/uploads/videos/${safeName}`,
             });
             return;
           }

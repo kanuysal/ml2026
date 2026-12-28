@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type DragEvent, type SyntheticEvent } from 'react';
 import { translateCoutureTerm, translateFabricList } from '../../i18n/couture-taxonomy';
 import { BRAND_LOGO_PATH, BRAND_LOGO_VIEWBOX } from '../../lib/brand-logo';
+import { AtelierButton } from '../atelier-gallery/AtelierButton';
 import { compareNewestDesc, isValidRunwayUrl, matchesCoutureLine } from '../../lib/couture';
 import {
   aggregateAttributePools,
@@ -97,6 +98,7 @@ export function StudioApp() {
   const [config, setConfig] = useState<StudioDisplayConfig | null>(null);
   const [mediaFiles, setMediaFiles] = useState<string[]>([]);
   const [thumbFiles, setThumbFiles] = useState<string[]>([]);
+  const [videoFiles, setVideoFiles] = useState<string[]>([]);
 
   const [tab, setTab] = useState<'collection' | 'marquee' | 'popup'>('collection');
   const [search, setSearch] = useState('');
@@ -110,10 +112,13 @@ export function StudioApp() {
   const [deleteTarget, setDeleteTarget] = useState<CoutureProduct | null>(null);
   const [showMediaPicker, setShowMediaPicker] = useState(false);
   const [showPopupMediaPicker, setShowPopupMediaPicker] = useState(false);
+  const [showPopupVideoPicker, setShowPopupVideoPicker] = useState(false);
   const [mediaQuery, setMediaQuery] = useState('');
   const [mediaLimit, setMediaLimit] = useState(48);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [uploadingPopupMedia, setUploadingPopupMedia] = useState(false);
+  const [uploadingPopupVideo, setUploadingPopupVideo] = useState(false);
+  const [popupLangTab, setPopupLangTab] = useState<'tr' | 'en' | 'es'>('tr');
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
 
   const [keywordInput, setKeywordInput] = useState('');
@@ -185,6 +190,7 @@ export function StudioApp() {
         config?: StudioDisplayConfig;
         mediaFiles?: string[];
         thumbFiles?: string[];
+        videoFiles?: string[];
         error?: string;
       };
       if (!res.ok || !data.ok) {
@@ -210,6 +216,7 @@ export function StudioApp() {
       }
       setMediaFiles(Array.from(mergedMedia).sort());
       setThumbFiles(data.thumbFiles || []);
+      setVideoFiles(data.videoFiles || []);
       setUnlocked(true);
       setAuthError('');
     } catch (err) {
@@ -682,12 +689,77 @@ export function StudioApp() {
       const fname = data.fileName || optimized.fileName;
       setMediaFiles((prev) => Array.from(new Set([fname, ...prev])).sort());
       setThumbFiles((prev) => Array.from(new Set([fname, ...prev])).sort());
-      updatePopupField('imageUrl', data.url);
+      setConfig((prev) =>
+        prev
+          ? {
+              ...prev,
+              popup: {
+                ...prev.popup,
+                imageUrl: data.url,
+                mediaMode: prev.popup.mediaMode === 'video' ? 'video' : 'image',
+              },
+            }
+          : prev
+      );
       notify('✓ Popup görseli optimize edildi ve yüklendi');
     } catch (err) {
       notify(`Hata: ${err instanceof Error ? err.message : 'Popup yükleme hatası'}`);
     } finally {
       setUploadingPopupMedia(false);
+    }
+  };
+
+  const handlePopupVideoUpload = async (files: FileList | File[] | null) => {
+    if (!files || !config) return;
+    const file = Array.from(files).find(
+      (f) => f.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(f.name)
+    );
+    if (!file) {
+      notify('Lütfen MP4, WEBM, MOV veya M4V formatında video seçin.');
+      return;
+    }
+    if (file.size > 24 * 1024 * 1024) {
+      notify('Video dosyası 24 MB sınırını aşıyor (Cloudflare limiti). Harici YouTube/Vimeo veya sıkıştırılmış MP4 kullanın.');
+      return;
+    }
+    setUploadingPopupVideo(true);
+    try {
+      const videoBase64 = await blobToDataUrl(file);
+      const res = await fetch('/api/studio/upload-video', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Studio-Pin': pin },
+        body: JSON.stringify({ fileName: file.name, videoBase64 }),
+      });
+      const data = (await res.json()) as {
+        ok: boolean;
+        fileName?: string;
+        url?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.url) {
+        throw new Error(data.error || 'Video yüklenemedi');
+      }
+      const savedName = data.fileName || data.url.split('/').pop() || '';
+      if (savedName) {
+        setVideoFiles((prev) => Array.from(new Set([savedName, ...prev])).sort());
+      }
+      setConfig((prev) =>
+        prev
+          ? {
+              ...prev,
+              popup: {
+                ...prev.popup,
+                mediaMode: 'video',
+                videoUrl: data.url,
+              },
+            }
+          : prev
+      );
+      notify('✓ Popup videosu yüklendi ve aktif edildi');
+    } catch (err) {
+      notify(`Hata: ${err instanceof Error ? err.message : 'Video yükleme hatası'}`);
+    } finally {
+      setUploadingPopupVideo(false);
     }
   };
 
@@ -875,7 +947,7 @@ export function StudioApp() {
       ...config,
       displayPreferences: {
         mobileHeroMotion: config.displayPreferences?.mobileHeroMotion ?? 'auto',
-        defaultCollectionView: config.displayPreferences?.defaultCollectionView ?? 'auto',
+        defaultCollectionView: config.displayPreferences?.defaultCollectionView ?? 'grid',
         [key]: val,
       },
     });
@@ -926,13 +998,14 @@ export function StudioApp() {
               autoFocus
             />
             {authError && <p className="font-mono text-xs text-red-700 text-center">{authError}</p>}
-            <button
+            <AtelierButton
               type="submit"
               disabled={loading}
-              className="w-full cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] py-3.5 font-mono text-xs tracking-[0.22em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D] transition-colors"
-            >
-              {loading ? 'DOĞRULANIYOR...' : 'ATÖLYEYE GİR ↗'}
-            </button>
+              label={loading ? 'DOĞRULANIYOR...' : 'ATÖLYEYE GİR'}
+              variant="dark"
+              glyph="↗"
+              className="w-full"
+            />
           </form>
         </div>
       </div>
@@ -942,7 +1015,7 @@ export function StudioApp() {
   const currentMobileHeroMotion: MobileHeroMotionPref =
     config?.displayPreferences?.mobileHeroMotion ?? 'auto';
   const currentDefaultCollectionView: DefaultCollectionViewPref =
-    config?.displayPreferences?.defaultCollectionView ?? 'auto';
+    config?.displayPreferences?.defaultCollectionView ?? 'grid';
 
   return (
     <div lang="tr" className="min-h-dvh bg-[#FAF8F5] text-[#0D0D0D] pb-24">
@@ -965,25 +1038,25 @@ export function StudioApp() {
           </div>
 
           <div className="flex items-center gap-2">
-            <a
+            <AtelierButton
+              compact
+              label="SİTEYİ GÖR"
               href="/"
-              target="_blank"
-              rel="noreferrer"
-              className="border border-[rgba(13,13,13,0.2)] px-3 py-1.5 font-mono text-[10px] uppercase hover:border-[#0D0D0D]"
-            >
-              SİTEYİ GÖR ↗
-            </a>
-            <button
-              type="button"
+              external
+              variant="light"
+              glyph="↗"
+            />
+            <AtelierButton
+              compact
+              label="ÇIKIŞ"
+              variant="dark"
+              glyph="✕"
               onClick={() => {
                 sessionStorage.removeItem(SESSION_KEY);
                 setUnlocked(false);
                 setPin('');
               }}
-              className="cursor-pointer border border-[#0D0D0D] px-3 py-1.5 font-mono text-[10px] uppercase hover:bg-[#0D0D0D] hover:text-[#FAF8F5]"
-            >
-              ÇIKIŞ
-            </button>
+            />
           </div>
         </div>
 
@@ -1065,13 +1138,12 @@ export function StudioApp() {
               seçilen hat (Klasik / Tesettür) için otomatik olarak en yeni{' '}
               <strong>2 Gelinlik + 1 Nişanlık + 1 Kınalık</strong> gösterir.
             </p>
-            <button
-              type="button"
+            <AtelierButton
+              label={`+ YENİ MODEL (${computeNextModelCode(collection)})`}
+              variant="dark"
+              glyph="+"
               onClick={startNewGown}
-              className="cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] px-4 py-2.5 font-mono text-[11px] tracking-[0.16em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D]"
-            >
-              + YENİ MODEL ({computeNextModelCode(collection)})
-            </button>
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -1457,428 +1529,850 @@ export function StudioApp() {
         </div>
       )}
 
-      {tab === 'popup' && config && (
-        <main className="mx-auto max-w-5xl px-4 py-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <div className="space-y-5 border border-[#0D0D0D] bg-[#FFFFFF] p-6">
-            <div className="flex items-center justify-between border-b border-[rgba(13,13,13,0.12)] pb-3">
-              <h2 className="font-mono text-xs tracking-[0.18em] uppercase">
-                03 // HOMEPAGE POPUP & GÖRÜNÜM AYARLARI
-              </h2>
-              <label className="inline-flex items-center gap-2 font-mono text-xs cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={config.popup.enabled}
-                  onChange={(e) => updatePopupField('enabled', e.target.checked)}
-                  className="h-4 w-4 accent-[#0D0D0D]"
-                />
-                AKTİF
-              </label>
-            </div>
+      {tab === 'popup' && config && (() => {
+        const effectiveMediaMode: 'none' | 'image' | 'video' =
+          config.popup.mediaMode ||
+          (config.popup.videoUrl?.trim() ? 'video' : config.popup.imageUrl?.trim() ? 'image' : 'none');
+        const previewVideoRaw = config.popup.videoUrl?.trim() || '';
+        const previewSecondaryText = config.popup.secondaryCtaText?.[popupLangTab]?.trim() || '';
+        const previewSecondaryUrl = config.popup.secondaryCtaUrl?.trim() || '';
+        const previewPrimaryText = config.popup.ctaText?.[popupLangTab]?.trim() || '';
+        const previewPrimaryUrl = config.popup.ctaUrl?.trim() || '';
+        const isNativeVideoPreview =
+          /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(previewVideoRaw) ||
+          previewVideoRaw.startsWith('/uploads/');
+        const alignJustify =
+          config.popup.align === 'left'
+            ? 'justify-start'
+            : config.popup.align === 'right'
+              ? 'justify-end'
+              : 'justify-center';
 
-            <div className="space-y-3 border border-[#0D0D0D] bg-[#FAF8F5] p-3.5 font-mono text-xs">
-              <p className="text-[10px] font-bold tracking-[0.16em] uppercase text-[#0D0D0D]">
-                MOBİL & KOLEKSİYON GÖRÜNÜM ŞALTERLERİ
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] uppercase mb-1">
-                    Mobil Hero Hayalet Hareket
-                  </label>
-                  <select
-                    value={currentMobileHeroMotion}
-                    onChange={(e) =>
-                      updateDisplayPref(
-                        'mobileHeroMotion',
-                        e.target.value as MobileHeroMotionPref
-                      )
-                    }
-                    className="w-full border border-[#0D0D0D] bg-white px-2.5 py-2 text-xs"
+        return (
+          <main className="mx-auto max-w-6xl px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-7 space-y-5">
+              {/* 01 // POPUP DURUM & GÖRÜNÜM */}
+              <section className="border border-[#0D0D0D] bg-[#FFFFFF] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[rgba(13,13,13,0.12)] pb-3">
+                  <div>
+                    <h2 className="font-mono text-xs font-bold tracking-[0.18em] uppercase">
+                      01 // ANASAYFA POPUP DURUM & GÖRÜNÜM
+                    </h2>
+                    <p className="mt-1 text-[11px] opacity-65">
+                      Ziyaretçi siteye ilk girdiğinde açılan karşılama penceresi.
+                    </p>
+                  </div>
+                  <label
+                    className={`inline-flex items-center gap-2 border px-3 py-1.5 font-mono text-xs cursor-pointer transition-colors ${
+                      config.popup.enabled
+                        ? 'border-[#0D0D0D] bg-[#0D0D0D] text-[#FAF8F5]'
+                        : 'border-[rgba(13,13,13,0.3)] bg-[#FAF8F5] text-[#0D0D0D]'
+                    }`}
                   >
-                    <option value="auto">Otomatik (Cihaz Kaynağına Göre)</option>
-                    <option value="on">Açık (Scroll Hayalet Aktif)</option>
-                    <option value="off">Kapalı (Sade / Güvenli)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[10px] uppercase mb-1">
-                    Koleksiyon Başlangıç Görünümü
-                  </label>
-                  <select
-                    value={currentDefaultCollectionView}
-                    onChange={(e) =>
-                      updateDisplayPref(
-                        'defaultCollectionView',
-                        e.target.value as DefaultCollectionViewPref
-                      )
-                    }
-                    className="w-full border border-[#0D0D0D] bg-white px-2.5 py-2 text-xs"
-                  >
-                    <option value="auto">Otomatik (Mobil Grid / Masaüstü Küre)</option>
-                    <option value="sphere">3D Küre</option>
-                    <option value="grid">Editoryal Grid</option>
-                  </select>
-                </div>
-              </div>
-              <p className="text-[9px] opacity-65 leading-relaxed">
-                Otomatik modda çekirdek ve bellek kapasitesi yüksek telefonlarda hareket açılır,
-                düşük kaynaklı cihazlarda otomatik sade kalır.
-              </p>
-            </div>
-
-            {(['tr', 'en', 'es'] as const).map((loc) => (
-              <div
-                key={loc}
-                className="space-y-2 border border-[rgba(13,13,13,0.12)] p-3 bg-[#FAF8F5]"
-              >
-                <p className="font-mono text-[10px] uppercase text-[#C5A880]">
-                  DİL: {loc.toUpperCase()}
-                </p>
-                <input
-                  type="text"
-                  value={config.popup.title[loc] || ''}
-                  onChange={(e) =>
-                    updatePopupField('title', { ...config.popup.title, [loc]: e.target.value })
-                  }
-                  placeholder={`Başlık (${loc.toUpperCase()})`}
-                  className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 text-sm"
-                />
-                <textarea
-                  rows={2}
-                  value={config.popup.body[loc] || ''}
-                  onChange={(e) =>
-                    updatePopupField('body', { ...config.popup.body, [loc]: e.target.value })
-                  }
-                  placeholder={`İçerik (${loc.toUpperCase()})`}
-                  className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 text-xs"
-                />
-                <input
-                  type="text"
-                  value={config.popup.ctaText[loc] || ''}
-                  onChange={(e) =>
-                    updatePopupField('ctaText', { ...config.popup.ctaText, [loc]: e.target.value })
-                  }
-                  placeholder={`Buton (${loc.toUpperCase()})`}
-                  className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 font-mono text-xs"
-                />
-              </div>
-            ))}
-
-            <div className="space-y-2">
-              <label className="block font-mono text-[10px] uppercase">CTA URL</label>
-              <input
-                type="url"
-                value={config.popup.ctaUrl}
-                onChange={(e) => updatePopupField('ctaUrl', e.target.value)}
-                className="w-full border border-[#0D0D0D] px-3 py-2 font-mono text-xs"
-              />
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => updatePopupField('ctaUrl', 'https://wa.me/905421131641')}
-                  className="cursor-pointer border border-[rgba(13,13,13,0.25)] px-2.5 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
-                >
-                  İNEGÖL WHATSAPP
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updatePopupField('ctaUrl', 'https://wa.me/34632623300')}
-                  className="cursor-pointer border border-[rgba(13,13,13,0.25)] px-2.5 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
-                >
-                  VALENCIA WHATSAPP
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-2 border border-[rgba(13,13,13,0.12)] bg-[#FAF8F5] p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="font-mono text-[10px] uppercase">POPUP GÖRSELİ (OPSİYONEL)</label>
-                <div className="flex flex-wrap gap-1.5">
-                  <label className="cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] px-2.5 py-1 font-mono text-[10px] text-[#FAF8F5] uppercase">
-                    {uploadingPopupMedia ? 'YÜKLENİYOR...' : '+ GÖRSEL YÜKLE'}
                     <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => void handlePopupPhotoUpload(e.target.files)}
+                      type="checkbox"
+                      checked={config.popup.enabled}
+                      onChange={(e) => updatePopupField('enabled', e.target.checked)}
+                      className="h-3.5 w-3.5 accent-[#C5A880]"
                     />
+                    {config.popup.enabled ? 'YAYINDA (AKTİF)' : 'KAPALI'}
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMediaLimit(48);
-                      setShowPopupMediaPicker((v) => !v);
-                    }}
-                    className="cursor-pointer border border-[#0D0D0D] bg-white px-2.5 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
-                  >
-                    BELLEKTEN SEÇ ({mediaFiles.length})
-                  </button>
-                  {config.popup.imageUrl && (
-                    <button
-                      type="button"
-                      onClick={() => updatePopupField('imageUrl', '')}
-                      className="cursor-pointer border border-red-700 px-2 py-1 font-mono text-[10px] text-red-700 uppercase"
-                    >
-                      ✕ KALDIR
-                    </button>
-                  )}
                 </div>
-              </div>
-              <input
-                type="text"
-                value={config.popup.imageUrl || ''}
-                onChange={(e) => updatePopupField('imageUrl', e.target.value)}
-                placeholder="/uploads/couture/...webp (boş bırakılırsa görselsiz gösterilir)"
-                className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 font-mono text-xs"
-              />
-              {showPopupMediaPicker && (
-                <div className="border border-[#0D0D0D] bg-white p-2.5 space-y-2 max-h-64 overflow-y-auto">
-                  <input
-                    type="search"
-                    value={mediaQuery}
-                    onChange={(e) => {
-                      setMediaQuery(e.target.value);
-                      setMediaLimit(48);
-                    }}
-                    placeholder="Model adı, kategori veya dosya adıyla ara..."
-                    className="w-full border border-[rgba(13,13,13,0.25)] px-2.5 py-1.5 font-mono text-xs"
-                  />
-                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                    {filteredLibraryFiles.slice(0, mediaLimit).map((fname) => {
-                      const url = `/uploads/couture/${fname}`;
-                      return (
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 font-mono text-xs">
+                  <div>
+                    <label className="block text-[10px] uppercase mb-1">Tema</label>
+                    <select
+                      value={config.popup.theme}
+                      onChange={(e) =>
+                        updatePopupField('theme', e.target.value as HomepagePopupConfig['theme'])
+                      }
+                      className="w-full border border-[#0D0D0D] px-2 py-2 bg-white"
+                    >
+                      <option value="frosted">Frosted Blur</option>
+                      <option value="alabaster">Alabaster</option>
+                      <option value="obsidian">Obsidian Dark</option>
+                      <option value="champagne">Champagne</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase mb-1">Yazı Tipi</label>
+                    <select
+                      value={config.popup.fontFamily || 'cinzel'}
+                      onChange={(e) =>
+                        updatePopupField(
+                          'fontFamily',
+                          e.target.value as HomepagePopupConfig['fontFamily']
+                        )
+                      }
+                      className="w-full border border-[#0D0D0D] px-2 py-2 bg-white"
+                    >
+                      <option value="cinzel">Cinzel</option>
+                      <option value="serif">Serif</option>
+                      <option value="sans">Sans</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase mb-1">Boyut</label>
+                    <select
+                      value={config.popup.fontSize || 'md'}
+                      onChange={(e) =>
+                        updatePopupField(
+                          'fontSize',
+                          e.target.value as HomepagePopupConfig['fontSize']
+                        )
+                      }
+                      className="w-full border border-[#0D0D0D] px-2 py-2 bg-white"
+                    >
+                      <option value="sm">Küçük</option>
+                      <option value="md">Orta</option>
+                      <option value="lg">Büyük</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase mb-1">Konum</label>
+                    <select
+                      value={config.popup.align}
+                      onChange={(e) =>
+                        updatePopupField('align', e.target.value as HomepagePopupConfig['align'])
+                      }
+                      className="w-full border border-[#0D0D0D] px-2 py-2 bg-white"
+                    >
+                      <option value="left">Sol</option>
+                      <option value="center">Orta</option>
+                      <option value="right">Sağ</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase mb-1">Gecikme (sn)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={60}
+                      value={config.popup.delaySeconds}
+                      onChange={(e) => updatePopupField('delaySeconds', Number(e.target.value) || 0)}
+                      className="w-full border border-[#0D0D0D] px-2 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase mb-1">Oto-Kapanış (sn)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={120}
+                      value={config.popup.autoCloseSeconds}
+                      onChange={(e) =>
+                        updatePopupField('autoCloseSeconds', Number(e.target.value) || 0)
+                      }
+                      className="w-full border border-[#0D0D0D] px-2 py-2"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              {/* 02 // MEDYA SEÇİMİ (MEDYASIZ / GÖRSEL / PROVA VİDEOSU) */}
+              <section className="border border-[#0D0D0D] bg-[#FFFFFF] p-5 space-y-4">
+                <div className="border-b border-[rgba(13,13,13,0.12)] pb-3">
+                  <h3 className="font-mono text-xs font-bold tracking-[0.18em] uppercase">
+                    02 // POPUP MEDYASI (GÖRSEL VEYA PROVA VİDEOSU)
+                  </h3>
+                  <p className="mt-1 text-[11px] opacity-65">
+                    Görsel, doğrudan prova videosu veya yalnızca tipografik metin seçebilirsiniz.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
+                  {(
+                    [
+                      { id: 'none', label: 'MEDYASIZ' },
+                      { id: 'image', label: 'GÖRSEL' },
+                      { id: 'video', label: 'VİDEO' },
+                    ] as const
+                  ).map((modeOpt) => {
+                    const active = effectiveMediaMode === modeOpt.id;
+                    return (
+                      <button
+                        key={modeOpt.id}
+                        type="button"
+                        onClick={() => updatePopupField('mediaMode', modeOpt.id)}
+                        className={`cursor-pointer border py-2.5 px-3 uppercase tracking-[0.12em] transition-colors ${
+                          active
+                            ? 'border-[#0D0D0D] bg-[#0D0D0D] text-[#FAF8F5]'
+                            : 'border-[rgba(13,13,13,0.22)] bg-[#FAF8F5] text-[#0D0D0D] hover:bg-[#F3EFEA]'
+                        }`}
+                      >
+                        {modeOpt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {effectiveMediaMode === 'image' && (
+                  <div className="space-y-3 border border-[rgba(13,13,13,0.14)] bg-[#FAF8F5] p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="font-mono text-[10px] uppercase">POPUP GÖRSELİ</label>
+                      <div className="flex flex-wrap gap-1.5">
+                        <label className="cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] px-2.5 py-1 font-mono text-[10px] text-[#FAF8F5] uppercase">
+                          {uploadingPopupMedia ? 'YÜKLENİYOR...' : '+ GÖRSEL YÜKLE'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => void handlePopupPhotoUpload(e.target.files)}
+                          />
+                        </label>
                         <button
-                          key={fname}
                           type="button"
                           onClick={() => {
-                            updatePopupField('imageUrl', url);
-                            setShowPopupMediaPicker(false);
+                            setMediaLimit(48);
+                            setShowPopupMediaPicker((v) => !v);
                           }}
-                          className={`cursor-pointer border p-0.5 text-left ${
-                            config.popup.imageUrl === url
-                              ? 'border-[#0D0D0D] bg-[#C5A880]/30'
-                              : 'border-[rgba(13,13,13,0.16)]'
-                          }`}
+                          className="cursor-pointer border border-[#0D0D0D] bg-white px-2.5 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
                         >
-                          <img
-                            src={resolvePreviewSrc(url)}
-                            onError={(e) => {
-                              if (e.currentTarget.src !== url) e.currentTarget.src = url;
-                            }}
-                            alt={fname}
-                            loading="lazy"
-                            decoding="async"
-                            className="w-full aspect-[3/4] object-cover object-top bg-[#F3EFEA]"
-                          />
+                          BELLEKTEN SEÇ ({mediaFiles.length})
                         </button>
-                      );
-                    })}
+                        {config.popup.imageUrl && (
+                          <button
+                            type="button"
+                            onClick={() => updatePopupField('imageUrl', '')}
+                            className="cursor-pointer border border-red-700 px-2 py-1 font-mono text-[10px] text-red-700 uppercase"
+                          >
+                            ✕ KALDIR
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      value={config.popup.imageUrl || ''}
+                      onChange={(e) => updatePopupField('imageUrl', e.target.value)}
+                      placeholder="/uploads/couture/...webp"
+                      className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 font-mono text-xs"
+                    />
+                    {showPopupMediaPicker && (
+                      <div className="border border-[#0D0D0D] bg-white p-2.5 space-y-2 max-h-64 overflow-y-auto">
+                        <input
+                          type="search"
+                          value={mediaQuery}
+                          onChange={(e) => {
+                            setMediaQuery(e.target.value);
+                            setMediaLimit(48);
+                          }}
+                          placeholder="Model adı, kategori veya dosya adıyla ara..."
+                          className="w-full border border-[rgba(13,13,13,0.25)] px-2.5 py-1.5 font-mono text-xs"
+                        />
+                        <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+                          {filteredLibraryFiles.slice(0, mediaLimit).map((fname) => {
+                            const url = `/uploads/couture/${fname}`;
+                            return (
+                              <button
+                                key={fname}
+                                type="button"
+                                onClick={() => {
+                                  updatePopupField('imageUrl', url);
+                                  setShowPopupMediaPicker(false);
+                                }}
+                                className={`cursor-pointer border p-0.5 text-left ${
+                                  config.popup.imageUrl === url
+                                    ? 'border-[#0D0D0D] bg-[#C5A880]/30'
+                                    : 'border-[rgba(13,13,13,0.16)]'
+                                }`}
+                              >
+                                <img
+                                  src={resolvePreviewSrc(url)}
+                                  onError={(e) => {
+                                    if (e.currentTarget.src !== url) e.currentTarget.src = url;
+                                  }}
+                                  alt={fname}
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="w-full aspect-[3/4] object-cover object-top bg-[#F3EFEA]"
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {filteredLibraryFiles.length > mediaLimit && (
+                          <button
+                            type="button"
+                            onClick={() => setMediaLimit((n) => n + 48)}
+                            className="w-full cursor-pointer border border-[#0D0D0D] bg-[#FAF8F5] py-1.5 font-mono text-[10px] uppercase"
+                          >
+                            + DAHA FAZLA GÖSTER ({filteredLibraryFiles.length - mediaLimit} KALDI)
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  {filteredLibraryFiles.length > mediaLimit && (
-                    <button
-                      type="button"
-                      onClick={() => setMediaLimit((n) => n + 48)}
-                      className="w-full cursor-pointer border border-[#0D0D0D] bg-[#FAF8F5] py-1.5 font-mono text-[10px] uppercase"
-                    >
-                      + DAHA FAZLA GÖSTER ({filteredLibraryFiles.length - mediaLimit} KALDI)
-                    </button>
-                  )}
+                )}
+
+                {effectiveMediaMode === 'video' && (
+                  <div className="space-y-3 border border-[rgba(13,13,13,0.14)] bg-[#FAF8F5] p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="font-mono text-[10px] uppercase">
+                        POPUP VİDEOSU (MP4 / WEBM / YOUTUBE / VİMEO)
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        <label className="cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] px-2.5 py-1 font-mono text-[10px] text-[#FAF8F5] uppercase">
+                          {uploadingPopupVideo ? 'VİDEO YÜKLENİYOR...' : '+ VİDEO YÜKLE (≤24MB)'}
+                          <input
+                            type="file"
+                            accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v"
+                            className="hidden"
+                            onChange={(e) => void handlePopupVideoUpload(e.target.files)}
+                          />
+                        </label>
+                        {videoFiles.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowPopupVideoPicker((v) => !v)}
+                            className="cursor-pointer border border-[#0D0D0D] bg-white px-2.5 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
+                          >
+                            YÜKLÜ VİDEOLAR ({videoFiles.length})
+                          </button>
+                        )}
+                        {config.popup.videoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => updatePopupField('videoUrl', '')}
+                            className="cursor-pointer border border-red-700 px-2 py-1 font-mono text-[10px] text-red-700 uppercase"
+                          >
+                            ✕ KALDIR
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={config.popup.videoUrl || ''}
+                      onChange={(e) => updatePopupField('videoUrl', e.target.value)}
+                      placeholder="/uploads/videos/prova-rehberi.mp4 veya YouTube / Vimeo linki"
+                      className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 font-mono text-xs"
+                    />
+
+                    {showPopupVideoPicker && videoFiles.length > 0 && (
+                      <div className="border border-[#0D0D0D] bg-white p-2.5 space-y-1.5 max-h-44 overflow-y-auto">
+                        <p className="font-mono text-[9px] uppercase opacity-60">
+                          SİTEDEKİ YÜKLÜ VİDEOLAR
+                        </p>
+                        {videoFiles.map((vf) => {
+                          const vUrl = `/uploads/videos/${vf}`;
+                          return (
+                            <button
+                              key={vf}
+                              type="button"
+                              onClick={() => {
+                                updatePopupField('videoUrl', vUrl);
+                                setShowPopupVideoPicker(false);
+                              }}
+                              className={`w-full text-left cursor-pointer border px-2.5 py-1.5 font-mono text-xs flex items-center justify-between ${
+                                config.popup.videoUrl === vUrl
+                                  ? 'border-[#0D0D0D] bg-[#C5A880]/25 font-bold'
+                                  : 'border-[rgba(13,13,13,0.16)] hover:bg-[#FAF8F5]'
+                              }`}
+                            >
+                              <span className="truncate">{vf}</span>
+                              <span className="text-[10px] opacity-65">SEÇ →</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="pt-2 border-t border-[rgba(13,13,13,0.1)] space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="font-mono text-[10px] uppercase opacity-80">
+                          VİDEO KAPAK GÖRSELİ (POSTER - OPSİYONEL)
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          <label className="cursor-pointer border border-[#0D0D0D] bg-white px-2 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]">
+                            {uploadingPopupMedia ? 'YÜKLENİYOR...' : '+ KAPAK YÜKLE'}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => void handlePopupPhotoUpload(e.target.files)}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMediaLimit(48);
+                              setShowPopupMediaPicker((v) => !v);
+                            }}
+                            className="cursor-pointer border border-[#0D0D0D] bg-white px-2 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
+                          >
+                            BELLEKTEN SEÇ
+                          </button>
+                          {config.popup.imageUrl && (
+                            <button
+                              type="button"
+                              onClick={() => updatePopupField('imageUrl', '')}
+                              className="cursor-pointer border border-red-700 px-2 py-1 font-mono text-[10px] text-red-700 uppercase"
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <input
+                        type="text"
+                        value={config.popup.imageUrl || ''}
+                        onChange={(e) => updatePopupField('imageUrl', e.target.value)}
+                        placeholder="Video yüklenirken gösterilecek kapak görseli (opsiyonel)"
+                        className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-1.5 font-mono text-xs"
+                      />
+                      {showPopupMediaPicker && (
+                        <div className="border border-[#0D0D0D] bg-white p-2.5 space-y-2 max-h-56 overflow-y-auto">
+                          <input
+                            type="search"
+                            value={mediaQuery}
+                            onChange={(e) => {
+                              setMediaQuery(e.target.value);
+                              setMediaLimit(48);
+                            }}
+                            placeholder="Görsel ara..."
+                            className="w-full border border-[rgba(13,13,13,0.25)] px-2.5 py-1.5 font-mono text-xs"
+                          />
+                          <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+                            {filteredLibraryFiles.slice(0, mediaLimit).map((fname) => {
+                              const url = `/uploads/couture/${fname}`;
+                              return (
+                                <button
+                                  key={fname}
+                                  type="button"
+                                  onClick={() => {
+                                    updatePopupField('imageUrl', url);
+                                    setShowPopupMediaPicker(false);
+                                  }}
+                                  className="cursor-pointer border border-[rgba(13,13,13,0.16)] p-0.5"
+                                >
+                                  <img
+                                    src={resolvePreviewSrc(url)}
+                                    onError={(e) => {
+                                      if (e.currentTarget.src !== url) e.currentTarget.src = url;
+                                    }}
+                                    alt={fname}
+                                    loading="lazy"
+                                    decoding="async"
+                                    className="w-full aspect-[3/4] object-cover object-top bg-[#F3EFEA]"
+                                  />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              {/* 03 // İÇERİK & ÇİFT BUTON (RANDEVU + İKİNCİ LİNK / PROVA VİDEOSU) */}
+              <section className="border border-[#0D0D0D] bg-[#FFFFFF] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(13,13,13,0.12)] pb-3">
+                  <div>
+                    <h3 className="font-mono text-xs font-bold tracking-[0.18em] uppercase">
+                      03 // İÇERİK & ÇİFT BUTON YÖNETİMİ
+                    </h3>
+                    <p className="mt-1 text-[11px] opacity-65">
+                      Dil seçerek başlık, açıklama ve 1. / 2. buton metinlerini düzenleyin.
+                    </p>
+                  </div>
+                  <div className="flex border border-[#0D0D0D]">
+                    {(['tr', 'en', 'es'] as const).map((loc) => (
+                      <button
+                        key={loc}
+                        type="button"
+                        onClick={() => setPopupLangTab(loc)}
+                        className={`cursor-pointer px-3 py-1.5 font-mono text-[11px] uppercase transition-colors ${
+                          popupLangTab === loc
+                            ? 'bg-[#0D0D0D] text-[#FAF8F5]'
+                            : 'bg-white text-[#0D0D0D] hover:bg-[#FAF8F5]'
+                        }`}
+                      >
+                        {loc.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              )}
-            </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 font-mono text-xs">
-              <div>
-                <label className="block text-[10px] uppercase mb-1">Tema</label>
-                <select
-                  value={config.popup.theme}
-                  onChange={(e) =>
-                    updatePopupField('theme', e.target.value as HomepagePopupConfig['theme'])
-                  }
-                  className="w-full border border-[#0D0D0D] px-2 py-2 bg-white"
-                >
-                  <option value="frosted">Frosted Blur</option>
-                  <option value="alabaster">Alabaster</option>
-                  <option value="obsidian">Obsidian Dark</option>
-                  <option value="champagne">Champagne</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[10px] uppercase mb-1">Yazı Tipi</label>
-                <select
-                  value={config.popup.fontFamily || 'cinzel'}
-                  onChange={(e) =>
-                    updatePopupField(
-                      'fontFamily',
-                      e.target.value as HomepagePopupConfig['fontFamily']
-                    )
-                  }
-                  className="w-full border border-[#0D0D0D] px-2 py-2 bg-white"
-                >
-                  <option value="cinzel">Cinzel</option>
-                  <option value="serif">Serif</option>
-                  <option value="sans">Sans</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[10px] uppercase mb-1">Hizalama</label>
-                <select
-                  value={config.popup.align}
-                  onChange={(e) =>
-                    updatePopupField('align', e.target.value as HomepagePopupConfig['align'])
-                  }
-                  className="w-full border border-[#0D0D0D] px-2 py-2 bg-white"
-                >
-                  <option value="left">Sol</option>
-                  <option value="center">Orta</option>
-                  <option value="right">Sağ</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[10px] uppercase mb-1">Gecikme (sn)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={60}
-                  value={config.popup.delaySeconds}
-                  onChange={(e) => updatePopupField('delaySeconds', Number(e.target.value) || 0)}
-                  className="w-full border border-[#0D0D0D] px-2 py-2"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] uppercase mb-1">Oto-Kapanış (sn)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={120}
-                  value={config.popup.autoCloseSeconds}
-                  onChange={(e) =>
-                    updatePopupField('autoCloseSeconds', Number(e.target.value) || 0)
-                  }
-                  className="w-full border border-[#0D0D0D] px-2 py-2"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] uppercase mb-1">Boyut</label>
-                <select
-                  value={config.popup.fontSize || 'md'}
-                  onChange={(e) =>
-                    updatePopupField('fontSize', e.target.value as HomepagePopupConfig['fontSize'])
-                  }
-                  className="w-full border border-[#0D0D0D] px-2 py-2 bg-white"
-                >
-                  <option value="sm">Küçük</option>
-                  <option value="md">Orta</option>
-                  <option value="lg">Büyük</option>
-                </select>
-              </div>
-            </div>
+                <div className="space-y-3 border border-[rgba(13,13,13,0.14)] bg-[#FAF8F5] p-3.5">
+                  <div>
+                    <label className="block font-mono text-[10px] uppercase mb-1">
+                      BAŞLIK ({popupLangTab.toUpperCase()})
+                    </label>
+                    <input
+                      type="text"
+                      value={config.popup.title[popupLangTab] || ''}
+                      onChange={(e) =>
+                        updatePopupField('title', {
+                          ...config.popup.title,
+                          [popupLangTab]: e.target.value,
+                        })
+                      }
+                      placeholder={`Başlık (${popupLangTab.toUpperCase()})`}
+                      className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-mono text-[10px] uppercase mb-1">
+                      AÇIKLAMA METNİ ({popupLangTab.toUpperCase()})
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={config.popup.body[popupLangTab] || ''}
+                      onChange={(e) =>
+                        updatePopupField('body', {
+                          ...config.popup.body,
+                          [popupLangTab]: e.target.value,
+                        })
+                      }
+                      placeholder={`İçerik (${popupLangTab.toUpperCase()})`}
+                      className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-mono text-[10px] uppercase mb-1">
+                        1. ANA BUTON METNİ ({popupLangTab.toUpperCase()})
+                      </label>
+                      <input
+                        type="text"
+                        value={config.popup.ctaText[popupLangTab] || ''}
+                        onChange={(e) =>
+                          updatePopupField('ctaText', {
+                            ...config.popup.ctaText,
+                            [popupLangTab]: e.target.value,
+                          })
+                        }
+                        placeholder="Örn: RANDEVU AL"
+                        className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 font-mono text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-mono text-[10px] uppercase mb-1">
+                        2. BUTON METNİ - OPSİYONEL ({popupLangTab.toUpperCase()})
+                      </label>
+                      <input
+                        type="text"
+                        value={config.popup.secondaryCtaText?.[popupLangTab] || ''}
+                        onChange={(e) => {
+                          const prevSec = config.popup.secondaryCtaText || { tr: '', en: '', es: '' };
+                          updatePopupField('secondaryCtaText', {
+                            ...prevSec,
+                            [popupLangTab]: e.target.value,
+                          });
+                        }}
+                        placeholder="Örn: PROVA NASIL YAPILIR?"
+                        className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
 
-            <div className="border-t border-[rgba(13,13,13,0.12)] pt-4 space-y-2">
-              <p className="font-mono text-[10px] uppercase opacity-65">GOOGLE YORUMLARI URL</p>
-              <input
-                type="url"
-                value={config.socials.googleReviews || 'https://g.page/r/CZAEx6Z8bihPEAE'}
-                onChange={(e) =>
-                  setConfig({
-                    ...config,
-                    socials: { ...config.socials, googleReviews: e.target.value },
-                  })
-                }
-                className="w-full border border-[rgba(13,13,13,0.25)] px-3 py-2 font-mono text-xs"
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-2 border border-[rgba(13,13,13,0.14)] p-3">
+                    <label className="block font-mono text-[10px] font-bold uppercase">
+                      1. ANA BUTON LİNKİ
+                    </label>
+                    <input
+                      type="text"
+                      value={config.popup.ctaUrl}
+                      onChange={(e) => updatePopupField('ctaUrl', e.target.value)}
+                      placeholder="https://wa.me/905421131641"
+                      className="w-full border border-[#0D0D0D] px-3 py-2 font-mono text-xs"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => updatePopupField('ctaUrl', 'https://wa.me/905421131641')}
+                        className="cursor-pointer border border-[rgba(13,13,13,0.25)] px-2 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
+                      >
+                        İNEGÖL WA
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updatePopupField('ctaUrl', 'https://wa.me/34632623300')}
+                        className="cursor-pointer border border-[rgba(13,13,13,0.25)] px-2 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
+                      >
+                        VALENCIA WA
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updatePopupField('ctaUrl', '/koleksiyon')}
+                        className="cursor-pointer border border-[rgba(13,13,13,0.25)] px-2 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
+                      >
+                        KOLEKSİYON
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 border border-[rgba(13,13,13,0.14)] p-3">
+                    <label className="block font-mono text-[10px] font-bold uppercase">
+                      2. BUTON LİNKİ (OPSİYONEL)
+                    </label>
+                    <input
+                      type="text"
+                      value={config.popup.secondaryCtaUrl || ''}
+                      onChange={(e) => updatePopupField('secondaryCtaUrl', e.target.value)}
+                      placeholder="Boş bırakılırsa 2. buton gizlenir"
+                      className="w-full border border-[#0D0D0D] px-3 py-2 font-mono text-xs"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {(config.popup.videoUrl || videoFiles.length > 0) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePopupField(
+                              'secondaryCtaUrl',
+                              config.popup.videoUrl?.trim() || `/uploads/videos/${videoFiles[0]}`
+                            )
+                          }
+                          className="cursor-pointer border border-[#0D0D0D] bg-[#FAF8F5] px-2 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
+                        >
+                          YÜKLÜ VİDEOYA BAĞLA
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => updatePopupField('secondaryCtaUrl', '/koleksiyon')}
+                        className="cursor-pointer border border-[rgba(13,13,13,0.25)] px-2 py-1 font-mono text-[10px] uppercase hover:bg-[#F3EFEA]"
+                      >
+                        KOLEKSİYON
+                      </button>
+                      {config.popup.secondaryCtaUrl && (
+                        <button
+                          type="button"
+                          onClick={() => updatePopupField('secondaryCtaUrl', '')}
+                          className="cursor-pointer border border-red-700 px-2 py-1 font-mono text-[10px] text-red-700 uppercase"
+                        >
+                          TEMİZLE
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* 04 // GENEL SİTE & KOLEKSİYON AYARLARI */}
+              <section className="border border-[#0D0D0D] bg-[#FAF8F5] p-5 space-y-4">
+                <h3 className="font-mono text-xs font-bold tracking-[0.18em] uppercase border-b border-[rgba(13,13,13,0.12)] pb-2.5">
+                  04 // GENEL SİTE & KOLEKSİYON AYARLARI
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono text-xs">
+                  <div>
+                    <label className="block text-[10px] uppercase mb-1">
+                      Mobil Hero Hayalet Hareket
+                    </label>
+                    <select
+                      value={currentMobileHeroMotion}
+                      onChange={(e) =>
+                        updateDisplayPref(
+                          'mobileHeroMotion',
+                          e.target.value as MobileHeroMotionPref
+                        )
+                      }
+                      className="w-full border border-[#0D0D0D] bg-white px-2.5 py-2 text-xs"
+                    >
+                      <option value="auto">Otomatik (Cihaz Kaynağına Göre)</option>
+                      <option value="on">Açık (Scroll Hayalet Aktif)</option>
+                      <option value="off">Kapalı (Sade / Güvenli)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase mb-1">
+                      Koleksiyon Başlangıç Görünümü
+                    </label>
+                    <select
+                      value={currentDefaultCollectionView}
+                      onChange={(e) =>
+                        updateDisplayPref(
+                          'defaultCollectionView',
+                          e.target.value as DefaultCollectionViewPref
+                        )
+                      }
+                      className="w-full border border-[#0D0D0D] bg-white px-2.5 py-2 text-xs"
+                    >
+                      <option value="grid">Editoryal Grid (Önerilen)</option>
+                      <option value="auto">Otomatik (Mobil Grid / Masaüstü Küre)</option>
+                      <option value="sphere">3D Küre</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <p className="font-mono text-[10px] uppercase opacity-70">GOOGLE YORUMLARI URL</p>
+                  <input
+                    type="url"
+                    value={config.socials.googleReviews || 'https://g.page/r/CZAEx6Z8bihPEAE'}
+                    onChange={(e) =>
+                      setConfig({
+                        ...config,
+                        socials: { ...config.socials, googleReviews: e.target.value },
+                      })
+                    }
+                    className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 font-mono text-xs"
+                  />
+                </div>
+              </section>
+
+              <AtelierButton
+                disabled={saving}
+                label={saving ? 'KAYDEDİLİYOR...' : 'POPUP & AYARLARI KAYDET'}
+                variant="dark"
+                glyph="✓"
+                className="w-full"
+                onClick={() => void persistConfig(config)}
               />
             </div>
 
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void persistConfig(config)}
-              className="w-full cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] py-3.5 font-mono text-xs tracking-[0.2em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D]"
-            >
-              {saving ? 'KAYDEDİLİYOR...' : 'POPUP & AYARLARI KAYDET ✓'}
-            </button>
-          </div>
-
-          <div className="space-y-4">
-            <p className="font-mono text-[10px] tracking-[0.2em] uppercase opacity-60">
-              CANLI POPUP ÖNİZLEMESİ
-            </p>
-            <div className="relative min-h-[360px] border border-[rgba(13,13,13,0.16)] bg-[linear-gradient(135deg,#EAE3D6_0%,#FAF8F5_100%)] p-6 flex items-end justify-center">
+            {/* SAĞ SÜTUN: CANLI POPUP ÖNİZLEMESİ */}
+            <div className="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="font-mono text-[10px] tracking-[0.2em] uppercase opacity-65">
+                  CANLI POPUP ÖNİZLEMESİ ({popupLangTab.toUpperCase()})
+                </p>
+                <span className="font-mono text-[10px] uppercase opacity-55">
+                  {config.popup.enabled ? 'AKTİF' : 'PASİF'}
+                </span>
+              </div>
               <div
-                className={`w-full max-w-sm border border-[#0D0D0D] p-6 ${
-                  config.popup.theme === 'obsidian'
-                    ? 'bg-[#0D0D0D] text-[#FAF8F5]'
-                    : config.popup.theme === 'champagne'
-                      ? 'bg-[#C5A880]/95 text-[#0D0D0D]'
-                      : config.popup.theme === 'frosted'
-                        ? 'bg-[#FAF8F5]/80 text-[#0D0D0D] backdrop-blur-lg'
-                        : 'bg-[#FAF8F5] text-[#0D0D0D]'
-                }`}
+                className={`relative min-h-[420px] border border-[rgba(13,13,13,0.16)] bg-[linear-gradient(135deg,#EAE3D6_0%,#FAF8F5_100%)] p-5 flex items-end ${alignJustify}`}
               >
-                <div className="flex items-start justify-between">
-                  <span className="font-mono text-[10px] tracking-[0.22em] text-[#C5A880] uppercase">
-                    02 // ATELIER NOTE
-                  </span>
-                  <span className="font-mono text-xs border border-[rgba(13,13,13,0.2)] px-1.5">
-                    ✕
-                  </span>
-                </div>
-                {config.popup.imageUrl && config.popup.imageUrl.trim().length > 0 && (
-                  <div className="mt-3 aspect-[4/3] w-full overflow-hidden border border-[rgba(13,13,13,0.16)] bg-[#F3EFEA]">
-                    <img
-                      src={config.popup.imageUrl}
-                      alt={config.popup.title.tr || 'Popup preview'}
-                      className="h-full w-full object-cover object-top"
-                    />
+                <div
+                  className={`w-full max-w-md border border-[#0D0D0D] p-6 ${
+                    config.popup.theme === 'obsidian'
+                      ? 'bg-[#0D0D0D] text-[#FAF8F5]'
+                      : config.popup.theme === 'champagne'
+                        ? 'bg-[#C5A880]/95 text-[#0D0D0D]'
+                        : config.popup.theme === 'frosted'
+                          ? 'bg-[#FAF8F5]/85 text-[#0D0D0D] backdrop-blur-lg'
+                          : 'bg-[#FAF8F5] text-[#0D0D0D]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between">
+                    <span className="font-mono text-[10px] tracking-[0.22em] text-[#C5A880] uppercase">
+                      02 // ATELIER NOTE
+                    </span>
+                    <span className="font-mono text-xs border border-[rgba(13,13,13,0.2)] px-1.5">
+                      ✕
+                    </span>
                   </div>
-                )}
-                <h3
-                  className={`mt-3 uppercase tracking-[0.06em] leading-tight ${
-                    config.popup.fontFamily === 'cinzel'
-                      ? "font-[Cinzel,'Cormorant_Garamond',Georgia,serif]"
-                      : config.popup.fontFamily === 'sans'
-                        ? 'font-sans'
-                        : 'font-serif'
-                  } ${
-                    config.popup.fontSize === 'sm'
-                      ? 'text-lg'
-                      : config.popup.fontSize === 'lg'
-                        ? 'text-3xl'
-                        : 'text-2xl'
-                  }`}
-                >
-                  {config.popup.title.tr}
-                </h3>
-                <p
-                  className={`mt-2 leading-relaxed opacity-85 ${
-                    config.popup.fontSize === 'sm'
-                      ? 'text-xs'
-                      : config.popup.fontSize === 'lg'
-                        ? 'text-base'
-                        : 'text-sm'
-                  }`}
-                >
-                  {config.popup.body.tr}
-                </p>
-                {config.popup.ctaText.tr && config.popup.ctaUrl && (
-                  <a
-                    href={config.popup.ctaUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-5 flex items-center justify-between border border-[#0D0D0D] bg-[#0D0D0D] px-4 py-3 font-mono text-[11px] tracking-[0.2em] text-[#FAF8F5] uppercase"
+
+                  {effectiveMediaMode === 'image' && config.popup.imageUrl?.trim() && (
+                    <div className="mt-3 aspect-[4/3] w-full overflow-hidden border border-[rgba(13,13,13,0.16)] bg-[#F3EFEA]">
+                      <img
+                        src={config.popup.imageUrl}
+                        alt={config.popup.title[popupLangTab] || 'Popup preview'}
+                        className="h-full w-full object-cover object-top"
+                      />
+                    </div>
+                  )}
+
+                  {effectiveMediaMode === 'video' && previewVideoRaw && (
+                    <div className="mt-3 aspect-video w-full overflow-hidden border border-[rgba(13,13,13,0.16)] bg-[#0D0D0D]">
+                      {isNativeVideoPreview ? (
+                        <video
+                          key={previewVideoRaw}
+                          src={previewVideoRaw}
+                          poster={config.popup.imageUrl?.trim() || undefined}
+                          controls
+                          playsInline
+                          muted
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full flex-col items-center justify-center p-4 text-center text-[#FAF8F5]">
+                          <span className="font-mono text-[10px] tracking-[0.18em] text-[#C5A880] uppercase">
+                            HARİCİ VİDEO BAĞLANTISI
+                          </span>
+                          <span className="mt-1 font-mono text-[10px] opacity-75 break-all">
+                            {previewVideoRaw}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <h3
+                    className={`mt-3 uppercase tracking-[0.06em] leading-tight ${
+                      config.popup.fontFamily === 'cinzel'
+                        ? "font-[Cinzel,'Cormorant_Garamond',Georgia,serif]"
+                        : config.popup.fontFamily === 'sans'
+                          ? 'font-sans'
+                          : 'font-serif'
+                    } ${
+                      config.popup.fontSize === 'sm'
+                        ? 'text-lg'
+                        : config.popup.fontSize === 'lg'
+                          ? 'text-3xl'
+                          : 'text-2xl'
+                    }`}
                   >
-                    <span>{config.popup.ctaText.tr}</span>
-                    <span>↗</span>
-                  </a>
-                )}
-                <p className="mt-3 font-mono text-[9px] tracking-[0.14em] opacity-55 uppercase">
-                  Dışına tıklama / ESC ile kapanır · Gecikme: {config.popup.delaySeconds}s · Oto:{' '}
-                  {config.popup.autoCloseSeconds > 0 ? `${config.popup.autoCloseSeconds}s` : 'Kapalı'}
-                </p>
+                    {config.popup.title[popupLangTab] || 'Başlık girin'}
+                  </h3>
+
+                  <p
+                    className={`mt-2 leading-relaxed opacity-85 ${
+                      config.popup.fontSize === 'sm'
+                        ? 'text-xs'
+                        : config.popup.fontSize === 'lg'
+                          ? 'text-base'
+                          : 'text-sm'
+                    }`}
+                  >
+                    {config.popup.body[popupLangTab] || 'Açıklama metni'}
+                  </p>
+
+                  {(previewPrimaryText || previewSecondaryText) && (
+                    <div
+                      className={`mt-5 grid gap-2.5 ${
+                        previewPrimaryText &&
+                        previewPrimaryUrl &&
+                        previewSecondaryText &&
+                        previewSecondaryUrl
+                          ? 'grid-cols-1 sm:grid-cols-2'
+                          : 'grid-cols-1'
+                      }`}
+                    >
+                      {previewPrimaryText && previewPrimaryUrl && (
+                        <a
+                          href={previewPrimaryUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="ml-btn flex items-center justify-between border border-[#0D0D0D] bg-[#0D0D0D] px-3.5 py-2.5 font-mono text-[10px] tracking-[0.18em] text-[#FAF8F5] uppercase"
+                        >
+                          <span className="truncate">{previewPrimaryText}</span>
+                          <span>↗</span>
+                        </a>
+                      )}
+                      {previewSecondaryText && previewSecondaryUrl && (
+                        <a
+                          href={previewSecondaryUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="ml-btn flex items-center justify-between border border-[#0D0D0D] bg-white px-3.5 py-2.5 font-mono text-[10px] tracking-[0.18em] text-[#0D0D0D] uppercase"
+                        >
+                          <span className="truncate">{previewSecondaryText}</span>
+                          <span>▶</span>
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  <p className="mt-3 font-mono text-[9px] tracking-[0.14em] opacity-55 uppercase">
+                    Dışına tıklama / ESC ile kapanır · Gecikme: {config.popup.delaySeconds}s · Oto:{' '}
+                    {config.popup.autoCloseSeconds > 0
+                      ? `${config.popup.autoCloseSeconds}s`
+                      : 'Kapalı'}
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
-        </main>
-      )}
+          </main>
+        );
+      })()}
 
       {editing && (
         <div
@@ -2619,24 +3113,24 @@ export function StudioApp() {
             </div>
 
             <div className="flex gap-3 pt-2">
-              <button
-                type="button"
+              <AtelierButton
                 disabled={saving}
+                label={saving ? 'KAYDEDİLİYOR...' : 'MODELİ KAYDET'}
+                variant="dark"
+                glyph="✓"
+                className="flex-1"
                 onClick={() => void saveEditingProduct()}
-                className="flex-1 cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] py-3.5 font-mono text-xs tracking-[0.18em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D]"
-              >
-                {saving ? 'KAYDEDİLİYOR...' : 'MODELİ KAYDET ✓'}
-              </button>
-              <button
-                type="button"
+              />
+              <AtelierButton
+                compact
+                label="İPTAL (TASLAĞI SİL)"
+                variant="light"
+                glyph="✕"
                 onClick={() => {
                   setEditing(null);
                   clearDraftStorage();
                 }}
-                className="cursor-pointer border border-[#0D0D0D] px-4 py-3.5 font-mono text-xs uppercase text-red-700"
-              >
-                İPTAL (TASLAĞI SİL)
-              </button>
+              />
             </div>
           </div>
         </div>

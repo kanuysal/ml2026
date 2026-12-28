@@ -225,6 +225,8 @@ const paperProps: CodropsHomeProps = {
       modest: ui.nav.modest,
       appointment: ui.nav.appointment,
       search: locale === 'tr' ? 'ARA' : locale === 'es' ? 'BUSCAR' : 'SEARCH',
+      menu: locale === 'tr' ? 'MENÜ' : locale === 'es' ? 'MENÚ' : 'MENU',
+      language: locale === 'tr' ? 'DİL SEÇİMİ' : locale === 'es' ? 'IDIOMA' : 'LANGUAGE',
     },
     heroSubline: ui.hero.eyebrow,
     featuredMarquee:
@@ -378,12 +380,11 @@ const homeJsonLd = {
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Cormorant:ital,wght@0,400;1,400;1,500&subset=latin,latin-ext&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Cormorant:ital,wght@0,400;1,400;1,500&family=Outfit:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@300;400;500&subset=latin,latin-ext&display=swap"
       rel="stylesheet"
     />
     <link rel="preload" as="font" type="font/woff2" href="/fonts/HostGrotesk-Regular.woff2" crossorigin="anonymous" />
     <link rel="preload" as="font" type="font/woff2" href="/fonts/HostGrotesk-Medium.woff2" crossorigin="anonymous" />
-    <link rel="preload" as="font" type="font/woff2" href="/fonts/SometypeMono-Regular.woff2" crossorigin="anonymous" />
 
     <!-- domgl pre-paint GPU & pointer gate (prevents flash before Vue hydrates) -->
     <script is:inline>

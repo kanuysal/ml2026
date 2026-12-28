@@ -99,27 +99,23 @@
             </div>
 
             <div class="flex flex-wrap items-center justify-between border-t border-[rgba(13,13,13,0.12)]" style="gap: 1.2rem; padding-top: 2rem;">
-              <a
-                :href="reviewsUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="paper-mono inline-flex items-center border border-[#0D0D0D] bg-[#0D0D0D] uppercase text-[#FAF8F5] hover:bg-[#C5A880] hover:border-[#C5A880] hover:text-[#0D0D0D] transition-colors"
-                style="padding: 0.8rem 1.4rem; font-size: 1.1rem; letter-spacing: 0.14em; gap: 0.8rem;"
-              >
-                <span>{{ readAllLabel }}</span>
-                <span>↗</span>
-              </a>
+              <site-button
+                compact
+                :label="readAllLabel"
+                :to="reviewsUrl"
+                :external="true"
+                variant="dark"
+                glyph="↗"
+              />
 
-              <a
-                :href="writeReviewUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="paper-mono inline-flex items-center border border-[rgba(13,13,13,0.28)] uppercase text-[#0D0D0D] hover:border-[#0D0D0D] transition-colors"
-                style="padding: 0.8rem 1.4rem; font-size: 1.1rem; letter-spacing: 0.14em; gap: 0.8rem;"
-              >
-                <span>{{ writeLabel }}</span>
-                <span>↗</span>
-              </a>
+              <site-button
+                compact
+                :label="writeLabel"
+                :to="writeReviewUrl"
+                :external="true"
+                variant="light"
+                glyph="↗"
+              />
             </div>
           </div>
         </article>
@@ -134,6 +130,7 @@ import { fontsReady } from '@lama/domgl';
 import { LamaSplit, type Line } from '@lama/split';
 import SeamBand from './SeamBand.vue';
 import SiteMarquee from './SiteMarquee.vue';
+import SiteButton from './SiteButton.vue';
 import { onWrite, snappy, useDragCarousel } from './runtime';
 
 export interface BridalQuote {
