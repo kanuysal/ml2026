@@ -74,8 +74,8 @@
     "ogImage": "/uploads/couture/veronica-gelinlik-01.webp"
   },
   "displayPreferences": {
-    "mobileHeroMotion": "auto",
-    "defaultCollectionView": "auto"
+    "defaultCollectionView": "grid",
+    "mobileHeroMotion": "auto"
   },
   "categories": [
     {
@@ -230,14 +230,14 @@
     }
   ],
   "popup": {
-    "enabled": false,
+    "enabled": true,
     "title": {
-      "tr": "2026 ATÖLYE RANDEVULARI",
+      "tr": "2027 ATÖLYE RANDEVULARI",
       "en": "2026 ATELIER APPOINTMENTS",
       "es": "CITAS ATELIER 2026"
     },
     "body": {
-      "tr": "İnegöl ve Valencia stüdyolarımızda kişiye özel Haute Couture provanızı ayırtın.",
+      "tr": "Randevuya gelmeden önce yapılması gereken hazırlıkları inceleyebilirsiniz.",
       "en": "Reserve your private Haute Couture fitting in İnegöl or Valencia.",
       "es": "Reserva tu prueba privada de Alta Costura en İnegöl o Valencia."
     },
@@ -248,14 +248,14 @@
     },
     "ctaUrl": "https://wa.me/905421131641",
     "secondaryCtaText": {
-      "tr": "PROVA NASIL YAPILIR?",
+      "tr": "RANDEVU ÖNCESİ",
       "en": "FITTING GUIDE VIDEO",
       "es": "¿CÓMO SE HACE LA PRUEBA?"
     },
-    "secondaryCtaUrl": "",
-    "mediaMode": "none",
-    "imageUrl": "",
-    "videoUrl": "",
+    "secondaryCtaUrl": "https://www.instagram.com/reels/DVOCsjlAmEi/",
+    "mediaMode": "video",
+    "imageUrl": "/uploads/couture/adria-after-party-plus-01.webp",
+    "videoUrl": "/uploads/videos/ml-prova.mp4",
     "delaySeconds": 4,
     "autoCloseSeconds": 0,
     "align": "right",
@@ -334,9 +334,5 @@
     "silhouettes": [
       "Düz Kesim"
     ]
-  },
-  "displayPreferences": {
-    "defaultCollectionView": "grid",
-    "mobileHeroMotion": "auto"
   }
 }
