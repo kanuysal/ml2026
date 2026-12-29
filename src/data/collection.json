@@ -588,7 +588,7 @@
     ],
     "featured": false,
     "rank": null,
-    "hidden": false,
+    "hidden": true,
     "title": {
       "tr": "Medusa",
       "en": "Medusa",
