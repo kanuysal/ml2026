@@ -97,6 +97,15 @@ export interface HomepagePopupConfig {
   fontSize?: 'sm' | 'md' | 'lg';
 }
 
+export interface SatelliteTarget {
+  id: string;
+  label: string;
+  domain?: string;
+  repo: string;
+  branch?: string;
+  enabled: boolean;
+}
+
 export interface SiteConfig {
   brand: {
     name: string;
@@ -123,6 +132,7 @@ export interface SiteConfig {
   };
   categories: CategoryDefinition[];
   popup: HomepagePopupConfig;
+  satellites?: SatelliteTarget[];
   attributePool?: AttributePoolConfig;
   displayPreferences?: {
     defaultCollectionView?: 'auto' | 'sphere' | 'grid';

@@ -38,6 +38,7 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss(), studioDevPlugin()],
     resolve: {
+      dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'three'],
       alias: {
         '@': '/src',
         '@lama/domgl': path.resolve('./vendor/domgl/index.js'),

@@ -3,6 +3,8 @@ export interface StudioEnv {
   GITHUB_TOKEN?: string;
   GITHUB_REPO?: string;
   GITHUB_BRANCH?: string;
+  SYNC_GITHUB_TOKEN?: string;
+  ALLOWED_SYNC_OWNER?: string;
 }
 
 export function jsonResponse(body: unknown, status = 200): Response {

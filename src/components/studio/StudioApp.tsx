@@ -15,11 +15,37 @@ import type {
   CoutureLine,
   CoutureProduct,
   HomepagePopupConfig,
+  SatelliteTarget,
   SiteConfig,
 } from '../../types/couture';
 
 const SESSION_KEY = 'ml_studio_pin';
 const DRAFT_KEY = 'ml_studio_draft_v1';
+
+const DEFAULT_SATELLITES: SatelliteTarget[] = [
+  {
+    id: 'wedding-premium',
+    label: 'minalidya.wedding',
+    domain: 'https://minalidya.wedding',
+    repo: 'kanuysal/wedding.premium',
+    branch: 'main',
+    enabled: true,
+  },
+  {
+    id: 'minalidya-eu',
+    label: 'minalidya.eu',
+    domain: 'https://minalidya.eu',
+    repo: 'kanuysal/minalidya.eu',
+    branch: 'main',
+    enabled: false,
+  },
+];
+
+interface SyncStatusEntry {
+  state: 'queued' | 'dispatched' | 'error';
+  message: string;
+  httpStatus?: number;
+}
 
 type MobileHeroMotionPref = 'auto' | 'on' | 'off';
 type DefaultCollectionViewPref = 'auto' | 'sphere' | 'grid';
@@ -100,7 +126,13 @@ export function StudioApp() {
   const [thumbFiles, setThumbFiles] = useState<string[]>([]);
   const [videoFiles, setVideoFiles] = useState<string[]>([]);
 
-  const [tab, setTab] = useState<'collection' | 'marquee' | 'popup'>('collection');
+  const [tab, setTab] = useState<'collection' | 'marquee' | 'popup' | 'satellites'>('collection');
+  const [syncingSatellites, setSyncingSatellites] = useState(false);
+  const [syncStatuses, setSyncStatuses] = useState<Record<string, SyncStatusEntry>>({});
+  const [customSatLabel, setCustomSatLabel] = useState('');
+  const [customSatDomain, setCustomSatDomain] = useState('');
+  const [customSatRepo, setCustomSatRepo] = useState('');
+  const [customSatBranch, setCustomSatBranch] = useState('main');
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterLine, setFilterLine] = useState<'all' | CoutureLine>('all');
@@ -953,6 +985,148 @@ export function StudioApp() {
     });
   };
 
+  const resolvedSatellites: SatelliteTarget[] = useMemo(() => {
+    if (!config?.satellites || config.satellites.length === 0) {
+      return DEFAULT_SATELLITES;
+    }
+    return config.satellites;
+  }, [config?.satellites]);
+
+  const updateSatellitesList = (nextList: SatelliteTarget[]) => {
+    if (!config) return;
+    setConfig({
+      ...config,
+      satellites: nextList,
+    });
+  };
+
+  const dispatchSatelliteTargets = async (
+    targets: Array<{ id?: string; label: string; repo: string; branch?: string }>
+  ) => {
+    if (targets.length === 0) {
+      notify('Gönderilecek en az 1 satellite hedefi seçin.');
+      return;
+    }
+
+    setSyncingSatellites(true);
+    setSyncStatuses((prev) => {
+      const next = { ...prev };
+      for (const t of targets) {
+        const key = t.id || t.repo;
+        next[key] = { state: 'queued', message: 'QUEUED — GitHub tetikleniyor...' };
+      }
+      return next;
+    });
+
+    try {
+      const res = await fetch('/api/studio/dispatch-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Studio-Pin': pin },
+        body: JSON.stringify({
+          targets: targets.map((t) => ({
+            label: t.label,
+            repo: t.repo.trim(),
+            branch: t.branch?.trim() || 'main',
+          })),
+        }),
+      });
+
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        results?: Array<{
+          label: string;
+          repo: string;
+          status: 'dispatched' | 'error';
+          httpStatus: number;
+          message: string;
+        }>;
+      };
+
+      if (!res.ok || !data.ok || !Array.isArray(data.results)) {
+        const errMsg = data.error || `HTTP ${res.status} hatası`;
+        setSyncStatuses((prev) => {
+          const next = { ...prev };
+          for (const t of targets) {
+            const key = t.id || t.repo;
+            next[key] = { state: 'error', message: errMsg, httpStatus: res.status };
+          }
+          return next;
+        });
+        notify(`Hata: ${errMsg}`);
+        return;
+      }
+
+      let okCount = 0;
+      setSyncStatuses((prev) => {
+        const next = { ...prev };
+        for (const r of data.results!) {
+          const matchedTarget = targets.find(
+            (t) => t.repo.trim().toLowerCase() === r.repo.trim().toLowerCase() && t.label === r.label
+          );
+          const key = matchedTarget?.id || r.repo;
+          if (r.status === 'dispatched') okCount++;
+          next[key] = {
+            state: r.status,
+            message: r.message,
+            httpStatus: r.httpStatus,
+          };
+        }
+        return next;
+      });
+
+      notify(
+        okCount === data.results.length
+          ? `✓ ${okCount} satellite repo tetiklendi`
+          : `${okCount}/${data.results.length} satellite tetiklendi (detaylar listede)`
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Bağlantı hatası';
+      setSyncStatuses((prev) => {
+        const next = { ...prev };
+        for (const t of targets) {
+          const key = t.id || t.repo;
+          next[key] = { state: 'error', message: msg };
+        }
+        return next;
+      });
+      notify(`Hata: ${msg}`);
+    } finally {
+      setSyncingSatellites(false);
+    }
+  };
+
+  const addCustomSatelliteToList = async () => {
+    if (!config) return;
+    const label = customSatLabel.trim() || customSatRepo.trim();
+    const repo = customSatRepo.trim();
+    const domain = customSatDomain.trim();
+    const branch = customSatBranch.trim() || 'main';
+    if (!repo || !/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repo)) {
+      notify('Lütfen geçerli bir GitHub repo girin (ör. kanuysal/minalidya-3d).');
+      return;
+    }
+
+    const newTarget: SatelliteTarget = {
+      id: `sat-${Date.now()}`,
+      label,
+      ...(domain ? { domain } : {}),
+      repo,
+      branch,
+      enabled: true,
+    };
+
+    const nextCfg: StudioDisplayConfig = {
+      ...config,
+      satellites: [...resolvedSatellites, newTarget],
+    };
+    await persistConfig(nextCfg);
+    setCustomSatLabel('');
+    setCustomSatDomain('');
+    setCustomSatRepo('');
+    setCustomSatBranch('main');
+  };
+
   const deleteOrphanPreview = useMemo(() => {
     if (!deleteTarget) return { orphans: 0, preserved: 0 };
     const remaining = collection.filter((p) => p.id !== deleteTarget.id);
@@ -1060,33 +1234,42 @@ export function StudioApp() {
           </div>
         </div>
 
-        <div className="mx-auto max-w-6xl px-4 grid grid-cols-1 sm:grid-cols-3 border-t border-[rgba(13,13,13,0.12)]">
+        <div className="mx-auto max-w-6xl px-4 grid grid-cols-2 lg:grid-cols-4 border-t border-[rgba(13,13,13,0.12)]">
           <button
             type="button"
             onClick={() => setTab('collection')}
-            className={`cursor-pointer py-3 px-2 font-mono text-[10px] sm:text-[11px] tracking-[0.14em] uppercase border-b sm:border-b-0 sm:border-r border-[rgba(13,13,13,0.12)] ${
+            className={`cursor-pointer py-3 px-2 font-mono text-[10px] sm:text-[11px] tracking-[0.12em] uppercase border-b lg:border-b-0 border-r border-[rgba(13,13,13,0.12)] ${
               tab === 'collection' ? 'bg-[#0D0D0D] text-[#FAF8F5]' : 'hover:bg-[#F3EFEA]'
             }`}
           >
-            [ 01 // KOLEKSİYON & VİTRİN ({collection.length}) ]
+            [ 01 // KOLEKSİYON ({collection.length}) ]
           </button>
           <button
             type="button"
             onClick={() => setTab('marquee')}
-            className={`cursor-pointer py-3 px-2 font-mono text-[10px] sm:text-[11px] tracking-[0.14em] uppercase border-b sm:border-b-0 sm:border-r border-[rgba(13,13,13,0.12)] ${
+            className={`cursor-pointer py-3 px-2 font-mono text-[10px] sm:text-[11px] tracking-[0.12em] uppercase border-b lg:border-b-0 lg:border-r border-[rgba(13,13,13,0.12)] ${
               tab === 'marquee' ? 'bg-[#0D0D0D] text-[#FAF8F5]' : 'hover:bg-[#F3EFEA]'
             }`}
           >
-            [ 02 // KATEGORİ MARQUEE ({categoriesList.length}) ]
+            [ 02 // MARQUEE ({categoriesList.length}) ]
           </button>
           <button
             type="button"
             onClick={() => setTab('popup')}
-            className={`cursor-pointer py-3 px-2 font-mono text-[10px] sm:text-[11px] tracking-[0.14em] uppercase ${
+            className={`cursor-pointer py-3 px-2 font-mono text-[10px] sm:text-[11px] tracking-[0.12em] uppercase border-r border-[rgba(13,13,13,0.12)] ${
               tab === 'popup' ? 'bg-[#0D0D0D] text-[#FAF8F5]' : 'hover:bg-[#F3EFEA]'
             }`}
           >
             [ 03 // POPUP & AYARLAR ]
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('satellites')}
+            className={`cursor-pointer py-3 px-2 font-mono text-[10px] sm:text-[11px] tracking-[0.12em] uppercase ${
+              tab === 'satellites' ? 'bg-[#0D0D0D] text-[#FAF8F5]' : 'hover:bg-[#F3EFEA]'
+            }`}
+          >
+            [ 04 // SATELLITE SYNC ({resolvedSatellites.filter((s) => s.enabled).length}) ]
           </button>
         </div>
       </header>
@@ -2370,6 +2553,333 @@ export function StudioApp() {
                 </div>
               </div>
             </div>
+          </main>
+        );
+      })()}
+
+      {tab === 'satellites' && config && (() => {
+        const selectedTargets = resolvedSatellites.filter((s) => s.enabled);
+        const adHocStatus = customSatRepo.trim() ? syncStatuses[customSatRepo.trim()] : undefined;
+
+        return (
+          <main className="mx-auto max-w-5xl px-4 py-6 space-y-6">
+            {/* MİMARİ BİLGİ NOTU */}
+            <section className="border border-[#0D0D0D] bg-[#F3EFEA] p-4 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-mono text-[10px] font-bold tracking-[0.18em] uppercase text-[#0D0D0D]">
+                  SATELLITE ECOSYSTEM SYNC // ÇALIŞMA MANTIĞI
+                </p>
+                <span className="border border-[#0D0D0D] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[9px] uppercase">
+                  CATALOG DISPATCHER
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-[#0D0D0D]/80">
+                Bu panel yalnızca yayındaki katalog verilerini (
+                <code>src/data/collection.json</code> + <code>public/uploads/couture/</code>) hedef
+                satellite repolara senkronize etmek için GitHub{' '}
+                <code>sync-couture-catalog</code> olayını tetikler. Her satellite sitenin kendi{' '}
+                <code>site-config.json</code> (SEO, Popup, WhatsApp ve alan adı) ayarları korunur ve
+                üzerine yazılmaz.
+              </p>
+            </section>
+
+            {/* KAYITLI HEDEFLER & TOPLU TETİKLEME */}
+            <section className="border border-[#0D0D0D] bg-[#FFFFFF] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[rgba(13,13,13,0.12)] pb-3">
+                <div>
+                  <h2 className="font-mono text-xs font-bold tracking-[0.18em] uppercase">
+                    01 // KAYITLI SATELLITE HEDEFLER ({resolvedSatellites.length})
+                  </h2>
+                  <p className="mt-1 text-[11px] opacity-65">
+                    Senkronize edilecek siteleri işaretleyin, repo yolunu düzenleyin veya tek tıkla tetikleyin.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void persistConfig({ ...config, satellites: resolvedSatellites })}
+                  className="cursor-pointer border border-[#0D0D0D] bg-[#FAF8F5] px-3 py-2 font-mono text-[10px] tracking-[0.14em] uppercase hover:bg-[#F3EFEA]"
+                >
+                  {saving ? 'KAYDEDİLİYOR...' : '✓ HEDEF LİSTESİNİ KAYDET'}
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {resolvedSatellites.map((sat, idx) => {
+                  const st = syncStatuses[sat.id] || syncStatuses[sat.repo];
+                  return (
+                    <div
+                      key={sat.id}
+                      className={`border p-4 space-y-3 transition-colors ${
+                        sat.enabled
+                          ? 'border-[#0D0D0D] bg-[#FAF8F5]'
+                          : 'border-[rgba(13,13,13,0.2)] bg-white opacity-80'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <label className="inline-flex items-start gap-3 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={sat.enabled}
+                            onChange={(e) => {
+                              const next = resolvedSatellites.map((item, i) =>
+                                i === idx ? { ...item, enabled: e.target.checked } : item
+                              );
+                              updateSatellitesList(next);
+                            }}
+                            className="mt-1 h-4 w-4 accent-[#0D0D0D]"
+                          />
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-[Cinzel,'Cormorant_Garamond',Georgia,serif] text-base tracking-[0.06em] uppercase">
+                                {sat.label}
+                              </span>
+                              {sat.domain && (
+                                <a
+                                  href={sat.domain}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="font-mono text-[10px] underline opacity-65 hover:opacity-100"
+                                >
+                                  {sat.domain} ↗
+                                </a>
+                              )}
+                            </div>
+                            <p className="font-mono text-[10px] opacity-60 mt-0.5">
+                              {sat.repo} · branch: {sat.branch || 'main'}
+                            </p>
+                          </div>
+                        </label>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {st && (
+                            <span
+                              className={`border px-2.5 py-1 font-mono text-[10px] uppercase ${
+                                st.state === 'dispatched'
+                                  ? 'border-emerald-800 bg-emerald-50 text-emerald-900'
+                                  : st.state === 'error'
+                                    ? 'border-red-800 bg-red-50 text-red-800'
+                                    : 'border-[#C5A880] bg-[#C5A880]/20 text-[#0D0D0D]'
+                              }`}
+                            >
+                              {st.state === 'dispatched'
+                                ? 'DISPATCHED ✓'
+                                : st.state === 'error'
+                                  ? `HATA (${st.httpStatus ?? 'ERR'})`
+                                  : 'QUEUED...'}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            disabled={syncingSatellites}
+                            onClick={() => void dispatchSatelliteTargets([sat])}
+                            className="cursor-pointer border border-[#0D0D0D] bg-white px-2.5 py-1 font-mono text-[10px] uppercase hover:bg-[#0D0D0D] hover:text-[#FAF8F5] transition-colors"
+                          >
+                            ⚡ TEK GÖNDER
+                          </button>
+                          {resolvedSatellites.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = resolvedSatellites.filter((_, i) => i !== idx);
+                                updateSatellitesList(next);
+                              }}
+                              className="cursor-pointer border border-red-700/40 px-2 py-1 font-mono text-[10px] text-red-700 uppercase hover:bg-red-50"
+                              title="Hedeften çıkar"
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="block font-mono text-[9px] uppercase opacity-60 mb-1">
+                            Etiket / Site Adı
+                          </label>
+                          <input
+                            type="text"
+                            value={sat.label}
+                            onChange={(e) => {
+                              const next = resolvedSatellites.map((item, i) =>
+                                i === idx ? { ...item, label: e.target.value } : item
+                              );
+                              updateSatellitesList(next);
+                            }}
+                            className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-2.5 py-1.5 font-mono text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-mono text-[9px] uppercase opacity-60 mb-1">
+                            GitHub Repo (owner/repo)
+                          </label>
+                          <input
+                            type="text"
+                            value={sat.repo}
+                            onChange={(e) => {
+                              const next = resolvedSatellites.map((item, i) =>
+                                i === idx ? { ...item, repo: e.target.value } : item
+                              );
+                              updateSatellitesList(next);
+                            }}
+                            className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-2.5 py-1.5 font-mono text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-mono text-[9px] uppercase opacity-60 mb-1">
+                            Branch
+                          </label>
+                          <input
+                            type="text"
+                            value={sat.branch || 'main'}
+                            onChange={(e) => {
+                              const next = resolvedSatellites.map((item, i) =>
+                                i === idx ? { ...item, branch: e.target.value } : item
+                              );
+                              updateSatellitesList(next);
+                            }}
+                            className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-2.5 py-1.5 font-mono text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      {st && (
+                        <p
+                          className={`font-mono text-[10px] ${
+                            st.state === 'error' ? 'text-red-700' : 'text-[#0D0D0D]/75'
+                          }`}
+                        >
+                          → {st.message}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <AtelierButton
+                disabled={syncingSatellites || selectedTargets.length === 0}
+                label={
+                  syncingSatellites
+                    ? 'SATELLITE REPOLAR TETİKLENİYOR...'
+                    : `↻ SYNC SELECTED SATELLITES (${selectedTargets.length})`
+                }
+                variant="dark"
+                glyph="↻"
+                className="w-full"
+                onClick={() => void dispatchSatelliteTargets(selectedTargets)}
+              />
+            </section>
+
+            {/* ÖZEL / TEK SEFERLİK HEDEF GİRİŞİ */}
+            <section className="border border-[#0D0D0D] bg-[#FFFFFF] p-5 space-y-4">
+              <div className="border-b border-[rgba(13,13,13,0.12)] pb-3">
+                <h3 className="font-mono text-xs font-bold tracking-[0.18em] uppercase">
+                  02 // ÖZEL / YENİ HEDEF REPO (CUSTOM TARGET)
+                </h3>
+                <p className="mt-1 text-[11px] opacity-65">
+                  Yeni bir site açtığınızda repoyu listeye kaydedin veya kod yazmadan tek seferlik hemen tetikleyin.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-mono text-[10px] uppercase mb-1">
+                    Domain / Etiket (Örn: 3d.minalidya.com)
+                  </label>
+                  <input
+                    type="text"
+                    value={customSatLabel}
+                    onChange={(e) => setCustomSatLabel(e.target.value)}
+                    placeholder="3d.minalidya.com"
+                    className="w-full border border-[#0D0D0D] bg-[#FAF8F5] px-3 py-2 font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-mono text-[10px] uppercase mb-1">
+                    GitHub Repo (owner/repo)
+                  </label>
+                  <input
+                    type="text"
+                    value={customSatRepo}
+                    onChange={(e) => setCustomSatRepo(e.target.value)}
+                    placeholder="kanuysal/minalidya-3d"
+                    className="w-full border border-[#0D0D0D] bg-[#FAF8F5] px-3 py-2 font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-mono text-[10px] uppercase mb-1">
+                    Canlı URL (Opsiyonel)
+                  </label>
+                  <input
+                    type="url"
+                    value={customSatDomain}
+                    onChange={(e) => setCustomSatDomain(e.target.value)}
+                    placeholder="https://3d.minalidya.com"
+                    className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-mono text-[10px] uppercase mb-1">
+                    Branch (Varsayılan: main)
+                  </label>
+                  <input
+                    type="text"
+                    value={customSatBranch}
+                    onChange={(e) => setCustomSatBranch(e.target.value)}
+                    placeholder="main"
+                    className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-3 py-2 font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              {adHocStatus && (
+                <div
+                  className={`border p-3 font-mono text-xs ${
+                    adHocStatus.state === 'dispatched'
+                      ? 'border-emerald-800 bg-emerald-50 text-emerald-900'
+                      : adHocStatus.state === 'error'
+                        ? 'border-red-800 bg-red-50 text-red-800'
+                        : 'border-[#C5A880] bg-[#FAF8F5]'
+                  }`}
+                >
+                  {adHocStatus.state === 'dispatched'
+                    ? 'DISPATCHED ✓ — '
+                    : adHocStatus.state === 'error'
+                      ? `HATA (${adHocStatus.httpStatus ?? 'ERR'}) — `
+                      : 'QUEUED — '}
+                  {adHocStatus.message}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void addCustomSatelliteToList()}
+                  className="cursor-pointer border border-[#0D0D0D] bg-white py-3 px-4 font-mono text-xs tracking-[0.14em] uppercase hover:bg-[#F3EFEA]"
+                >
+                  + SAVE TO LIST (LİSTEYE KAYDET)
+                </button>
+                <button
+                  type="button"
+                  disabled={syncingSatellites || !customSatRepo.trim()}
+                  onClick={() =>
+                    void dispatchSatelliteTargets([
+                      {
+                        label: customSatLabel.trim() || customSatRepo.trim(),
+                        repo: customSatRepo.trim(),
+                        branch: customSatBranch.trim() || 'main',
+                      },
+                    ])
+                  }
+                  className="cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] py-3 px-4 font-mono text-xs tracking-[0.14em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D] transition-colors disabled:opacity-45"
+                >
+                  ⚡ SYNC NOW (ONE-OFF)
+                </button>
+              </div>
+            </section>
           </main>
         );
       })()}

@@ -334,5 +334,23 @@
     "silhouettes": [
       "Düz Kesim"
     ]
-  }
+  },
+  "satellites": [
+    {
+      "id": "wedding-premium",
+      "label": "minalidya.wedding",
+      "domain": "https://minalidya.wedding",
+      "repo": "kanuysal/wedding.premium",
+      "branch": "main",
+      "enabled": true
+    },
+    {
+      "id": "minalidya-eu",
+      "label": "minalidya.eu",
+      "domain": "https://minalidya.eu",
+      "repo": "kanuysal/minalidya.eu",
+      "branch": "main",
+      "enabled": false
+    }
+  ]
 }

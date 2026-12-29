@@ -10,16 +10,33 @@ const UPLOADS_DIR = path.join(ROOT_DIR, 'public', 'uploads', 'couture');
 const THUMBS_DIR = path.join(ROOT_DIR, 'public', 'uploads', 'couture', 'thumbs');
 const VIDEOS_DIR = path.join(ROOT_DIR, 'public', 'uploads', 'videos');
 
+async function readLocalEnvVars(): Promise<Record<string, string>> {
+  const envMap: Record<string, string> = {};
+  for (const fileName of ['.env', '.dev.vars']) {
+    try {
+      const raw = await fs.readFile(path.join(ROOT_DIR, fileName), 'utf8');
+      for (const line of raw.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        const eq = trimmed.indexOf('=');
+        if (eq === -1) continue;
+        const key = trimmed.slice(0, eq).trim();
+        const val = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
+        if (key && !(key in envMap)) {
+          envMap[key] = val;
+        }
+      }
+    } catch {
+      // ignore missing env file
+    }
+  }
+  return envMap;
+}
+
 async function resolveExpectedPin(): Promise<string> {
   if (process.env.STUDIO_PIN?.trim()) return process.env.STUDIO_PIN.trim();
-  try {
-    const raw = await fs.readFile(path.join(ROOT_DIR, '.env'), 'utf8');
-    const match = raw.match(/^\s*STUDIO_PIN\s*=\s*(.+)\s*$/m);
-    if (match?.[1]) return match[1].trim().replace(/^["']|["']$/g, '');
-  } catch {
-    // ignore missing .env
-  }
-  return '7138130';
+  const fileEnv = await readLocalEnvVars();
+  return fileEnv.STUDIO_PIN?.trim() || '7138130';
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -248,6 +265,154 @@ export function studioDevPlugin(): Plugin {
               deleted: orphans,
               skippedReferenced: safeNames.filter((n) => stillReferenced.has(n)),
             });
+            return;
+          }
+
+          if (urlPath === '/api/studio/dispatch-sync' && req.method === 'POST') {
+            const fileEnv = await readLocalEnvVars();
+            const getVar = (k: string) => process.env[k]?.trim() || fileEnv[k]?.trim() || '';
+            const token = getVar('SYNC_GITHUB_TOKEN') || getVar('GITHUB_TOKEN');
+            if (!token) {
+              sendJson(res, 503, {
+                ok: false,
+                error: 'Yerel .env / .dev.vars içinde SYNC_GITHUB_TOKEN veya GITHUB_TOKEN tanımlı değil.',
+              });
+              return;
+            }
+
+            const body = await readJsonBody(req);
+            const rawTargets = Array.isArray(body.targets)
+              ? (body.targets as Array<{ label?: string; repo?: string; branch?: string }>)
+              : [];
+            if (rawTargets.length === 0) {
+              sendJson(res, 400, { ok: false, error: 'targets array is required' });
+              return;
+            }
+
+            const sourceRepo = getVar('GITHUB_REPO') || 'kanuysal/ML2026';
+            const allowedOwner = (
+              getVar('ALLOWED_SYNC_OWNER') ||
+              sourceRepo.split('/')[0] ||
+              'kanuysal'
+            )
+              .trim()
+              .toLowerCase();
+            const repoPattern = /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
+            const normalizedTargets: Array<{ label: string; repo: string; branch: string }> = [];
+
+            for (const item of rawTargets) {
+              const repo = String(item?.repo || '').trim();
+              const label = String(item?.label || repo).trim();
+              const branch = String(item?.branch || 'main').trim() || 'main';
+              if (!repoPattern.test(repo)) {
+                sendJson(res, 400, {
+                  ok: false,
+                  error: `Invalid repo format: "${repo}". Expected owner/repo.`,
+                });
+                return;
+              }
+              const owner = repo.split('/')[0]!.toLowerCase();
+              if (owner !== allowedOwner) {
+                sendJson(res, 403, {
+                  ok: false,
+                  error: `Forbidden target owner "${owner}". Only "${allowedOwner}/*" repositories are allowed.`,
+                });
+                return;
+              }
+              normalizedTargets.push({ label, repo, branch });
+            }
+
+            const ghHeaders = {
+              Accept: 'application/vnd.github+json',
+              Authorization: `Bearer ${token}`,
+              'User-Agent': 'MinaLidya-Satellite-Dispatcher/1.0',
+              'X-GitHub-Api-Version': '2022-11-28',
+              'Content-Type': 'application/json',
+            };
+
+            const results = await Promise.all(
+              normalizedTargets.map(async (target) => {
+                const triggeredAt = new Date().toISOString();
+                const dispatchRes = await fetch(
+                  `https://api.github.com/repos/${target.repo}/dispatches`,
+                  {
+                    method: 'POST',
+                    headers: ghHeaders,
+                    body: JSON.stringify({
+                      event_type: 'sync-couture-catalog',
+                      client_payload: {
+                        source_repo: sourceRepo,
+                        target_label: target.label,
+                        triggered_at: triggeredAt,
+                      },
+                    }),
+                  }
+                );
+
+                if (dispatchRes.ok) {
+                  return {
+                    label: target.label,
+                    repo: target.repo,
+                    status: 'dispatched' as const,
+                    httpStatus: dispatchRes.status,
+                    message: 'repository_dispatch (sync-couture-catalog) gönderildi',
+                  };
+                }
+
+                const errText = await dispatchRes.text().catch(() => '');
+                if (dispatchRes.status === 404 || dispatchRes.status === 422 || body.workflowFallback) {
+                  const wfRes = await fetch(
+                    `https://api.github.com/repos/${target.repo}/actions/workflows/sync-catalog.yml/dispatches`,
+                    {
+                      method: 'POST',
+                      headers: ghHeaders,
+                      body: JSON.stringify({
+                        ref: target.branch,
+                        inputs: {
+                          source_repo: sourceRepo,
+                          triggered_at: triggeredAt,
+                        },
+                      }),
+                    }
+                  );
+
+                  if (wfRes.ok) {
+                    return {
+                      label: target.label,
+                      repo: target.repo,
+                      status: 'dispatched' as const,
+                      httpStatus: wfRes.status,
+                      message: `workflow_dispatch (${target.branch}) tetiklendi`,
+                    };
+                  }
+
+                  const wfErr = await wfRes.text().catch(() => '');
+                  return {
+                    label: target.label,
+                    repo: target.repo,
+                    status: 'error' as const,
+                    httpStatus: wfRes.status,
+                    message:
+                      wfRes.status === 404
+                        ? 'Repo veya .github/workflows/sync-catalog.yml bulunamadı (404)'
+                        : `GitHub API hatası (${wfRes.status}): ${(wfErr || errText).slice(0, 120)}`,
+                  };
+                }
+
+                return {
+                  label: target.label,
+                  repo: target.repo,
+                  status: 'error' as const,
+                  httpStatus: dispatchRes.status,
+                  message:
+                    dispatchRes.status === 401 || dispatchRes.status === 403
+                      ? `Token yetkisi yetersiz (${dispatchRes.status})`
+                      : `GitHub API hatası (${dispatchRes.status}): ${errText.slice(0, 120)}`,
+                };
+              })
+            );
+
+            sendJson(res, 200, { ok: true, results });
             return;
           }
 

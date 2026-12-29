@@ -89,6 +89,19 @@ const themeClass =
 
 const maxWidthClass =
   showVideo || (hasPrimaryCta && hasSecondaryCta) ? 'max-w-[470px]' : 'max-w-[400px]';
+
+const watchVideoLabel =
+  locale === 'en' ? 'WATCH VIDEO' : locale === 'es' ? 'VER VIDEO' : 'VİDEOYU İZLE';
+const soundBadgeLabel =
+  locale === 'en'
+    ? 'FULL VIEW · SOUND ON'
+    : locale === 'es'
+      ? 'PANTALLA COMPLETA · AUDIO'
+      : 'TAM EKRAN · SESLİ';
+const fullscreenLabel =
+  locale === 'en' ? 'FULLSCREEN' : locale === 'es' ? 'PANTALLA COMPLETA' : 'TAM EKRAN';
+const closeLabel = locale === 'en' ? 'CLOSE' : locale === 'es' ? 'CERRAR' : 'KAPAT';
+const isDirectVideoLink = (u: string) => /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(u.trim());
 ---
 
 {popup.enabled && (
@@ -98,7 +111,7 @@ const maxWidthClass =
     data-autoclose={popup.autoCloseSeconds}
     data-lenis-prevent
     class:list={[
-      'fixed inset-0 z-50 hidden flex bg-[#0D0D0D]/45 p-[16px] md:p-[28px] backdrop-blur-[4px] opacity-0 transition-opacity duration-[450ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
+      'fixed inset-0 z-[60] hidden bg-[#0D0D0D]/45 p-[16px] md:p-[28px] backdrop-blur-[4px] opacity-0 transition-opacity duration-[450ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
       alignFlexClass,
     ]}
     role="dialog"
@@ -139,15 +152,37 @@ const maxWidthClass =
               class="h-full w-full border-0"
             />
           ) : (
-            <video
-              id="ml-popup-video"
-              src={rawVideo}
-              poster={rawImage || undefined}
-              controls
-              playsinline
-              preload="metadata"
-              class="h-full w-full object-cover"
-            />
+            <button
+              type="button"
+              id="ml-popup-video-trigger"
+              data-video-src={rawVideo}
+              data-video-poster={rawImage || ''}
+              class="group relative block h-full w-full cursor-pointer overflow-hidden bg-[#0D0D0D] text-left"
+              aria-label={watchVideoLabel}
+            >
+              <video
+                id="ml-popup-video"
+                src={rawVideo}
+                poster={rawImage || undefined}
+                playsinline
+                muted
+                preload="metadata"
+                class="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+              />
+              <span class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0D0D0D]/80 via-[#0D0D0D]/25 to-transparent" />
+              <span class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-[10px] px-4 text-center">
+                <span class="flex h-[52px] w-[52px] items-center justify-center border border-[#FAF8F5]/80 bg-[#0D0D0D]/75 text-[#FAF8F5] backdrop-blur-sm transition-transform duration-300 group-hover:scale-110 group-hover:bg-[#FAF8F5] group-hover:text-[#0D0D0D]">
+                  <span class="translate-x-[1px] text-[16px] leading-none">▶</span>
+                </span>
+                <span class="font-mono text-[10px] tracking-[0.22em] text-[#FAF8F5] uppercase">
+                  {watchVideoLabel}
+                </span>
+              </span>
+              <span class="pointer-events-none absolute bottom-[10px] left-[12px] right-[12px] flex items-center justify-between font-mono text-[9px] tracking-[0.18em] text-[#FAF8F5]/85 uppercase">
+                <span>{soundBadgeLabel}</span>
+                <span>⛶</span>
+              </span>
+            </button>
           )}
         </div>
       )}
@@ -203,6 +238,7 @@ const maxWidthClass =
               href={secondaryUrl}
               target={isExternal(secondaryUrl) ? '_blank' : undefined}
               rel={isExternal(secondaryUrl) ? 'noopener noreferrer' : undefined}
+              data-cinema-video={isDirectVideoLink(secondaryUrl) ? secondaryUrl : undefined}
               class="ml-btn ml-btn--light w-full"
               style="padding: 0 12px; gap: 10px;"
             >
@@ -223,10 +259,57 @@ const maxWidthClass =
   </div>
 )}
 
+{popup.enabled && (
+  <div
+    id="ml-popup-cinema"
+    data-lenis-prevent
+    class="fixed inset-0 z-[75] hidden flex-col items-center justify-center bg-[#0D0D0D]/95 p-[16px] md:p-[32px] backdrop-blur-md"
+    role="dialog"
+    aria-modal="true"
+    aria-label={watchVideoLabel}
+  >
+    <div class="w-full max-w-[1040px] flex items-center justify-between gap-3 pb-3">
+      <p class="font-mono text-[10px] tracking-[0.22em] text-[#C5A880] uppercase">
+        MİNA LİDYA // {popup.title[locale] || popup.title.tr}
+      </p>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          id="ml-cinema-fullscreen"
+          class="cursor-pointer border border-[#FAF8F5]/35 bg-transparent px-3 py-1.5 font-mono text-[10px] tracking-[0.18em] text-[#FAF8F5] uppercase hover:border-[#FAF8F5]"
+        >
+          ⛶ {fullscreenLabel}
+        </button>
+        <button
+          type="button"
+          id="ml-cinema-close"
+          class="cursor-pointer border border-[#FAF8F5]/45 bg-[#FAF8F5] px-3 py-1.5 font-mono text-[10px] tracking-[0.18em] text-[#0D0D0D] uppercase hover:bg-[#C5A880]"
+        >
+          ✕ {closeLabel}
+        </button>
+      </div>
+    </div>
+    <div class="relative flex max-h-[82dvh] w-full max-w-[1040px] items-center justify-center border border-[#FAF8F5]/20 bg-[#000000]">
+      <video
+        id="ml-cinema-video"
+        controls
+        playsinline
+        preload="auto"
+        class="max-h-[82dvh] w-full object-contain"
+      />
+    </div>
+  </div>
+)}
+
 <script>
   const backdropEl = document.getElementById('ml-popup-backdrop');
   const popupEl = document.getElementById('ml-homepage-popup');
   const closeBtn = document.getElementById('ml-popup-close');
+  const videoTrigger = document.getElementById('ml-popup-video-trigger') as HTMLButtonElement | null;
+  const cinemaModal = document.getElementById('ml-popup-cinema');
+  const cinemaVideo = document.getElementById('ml-cinema-video') as HTMLVideoElement | null;
+  const cinemaClose = document.getElementById('ml-cinema-close');
+  const cinemaFsBtn = document.getElementById('ml-cinema-fullscreen');
 
   if (backdropEl && popupEl && !sessionStorage.getItem('ml_popup_dismissed')) {
     const rawDelay = Number(backdropEl.dataset.delay);
@@ -236,7 +319,50 @@ const maxWidthClass =
 
     let autoCloseTimer: number | undefined;
 
+    const clearAutoClose = () => {
+      if (autoCloseTimer !== undefined) {
+        window.clearTimeout(autoCloseTimer);
+        autoCloseTimer = undefined;
+      }
+    };
+
+    const closeCinema = () => {
+      if (!cinemaModal) return;
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => {});
+      }
+      if (cinemaVideo) {
+        cinemaVideo.pause();
+        cinemaVideo.removeAttribute('src');
+        cinemaVideo.load();
+      }
+      cinemaModal.classList.remove('flex');
+      cinemaModal.classList.add('hidden');
+    };
+
+    const openCinema = (src: string, poster?: string) => {
+      if (!cinemaModal || !cinemaVideo || !src) return;
+      clearAutoClose();
+      cinemaVideo.src = src;
+      if (poster) {
+        cinemaVideo.poster = poster;
+      } else {
+        cinemaVideo.removeAttribute('poster');
+      }
+      cinemaVideo.muted = false;
+      cinemaVideo.volume = 1;
+      cinemaModal.classList.remove('hidden');
+      cinemaModal.classList.add('flex');
+      const playPromise = cinemaVideo.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          // If strict mobile browser blocks unmuted autoplay, leave native controls visible & ready
+        });
+      }
+    };
+
     const stopPlayback = () => {
+      closeCinema();
       const videoEl = document.getElementById('ml-popup-video') as HTMLVideoElement | null;
       if (videoEl && !videoEl.paused) {
         videoEl.pause();
@@ -248,10 +374,7 @@ const maxWidthClass =
     };
 
     const dismiss = () => {
-      if (autoCloseTimer !== undefined) {
-        window.clearTimeout(autoCloseTimer);
-        autoCloseTimer = undefined;
-      }
+      clearAutoClose();
       stopPlayback();
       backdropEl.classList.add('opacity-0');
       popupEl.classList.add('translate-y-[12px]');
@@ -259,9 +382,44 @@ const maxWidthClass =
         sessionStorage.setItem('ml_popup_dismissed', '1');
       } catch {}
       window.setTimeout(() => {
+        backdropEl.classList.remove('flex');
         backdropEl.classList.add('hidden');
       }, 360);
     };
+
+    videoTrigger?.addEventListener('click', () => {
+      const src = videoTrigger.dataset.videoSrc || '';
+      const poster = videoTrigger.dataset.videoPoster || '';
+      openCinema(src, poster);
+    });
+
+    popupEl.querySelectorAll<HTMLAnchorElement>('a[data-cinema-video]').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        const src = link.dataset.cinemaVideo;
+        if (src) {
+          e.preventDefault();
+          openCinema(src);
+        }
+      });
+    });
+
+    cinemaClose?.addEventListener('click', closeCinema);
+    cinemaModal?.addEventListener('click', (e) => {
+      if (e.target === cinemaModal) {
+        closeCinema();
+      }
+    });
+    cinemaFsBtn?.addEventListener('click', () => {
+      if (!cinemaVideo) return;
+      if (cinemaVideo.requestFullscreen) {
+        void cinemaVideo.requestFullscreen().catch(() => {});
+      } else {
+        const iosVideo = cinemaVideo as HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+        if (typeof iosVideo.webkitEnterFullscreen === 'function') {
+          iosVideo.webkitEnterFullscreen();
+        }
+      }
+    });
 
     closeBtn?.addEventListener('click', dismiss);
 
@@ -274,14 +432,21 @@ const maxWidthClass =
     });
 
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !backdropEl.classList.contains('hidden')) {
-        dismiss();
+      if (e.key === 'Escape') {
+        if (cinemaModal && !cinemaModal.classList.contains('hidden')) {
+          closeCinema();
+          return;
+        }
+        if (!backdropEl.classList.contains('hidden')) {
+          dismiss();
+        }
       }
     });
 
     window.setTimeout(() => {
       if (!sessionStorage.getItem('ml_popup_dismissed')) {
         backdropEl.classList.remove('hidden');
+        backdropEl.classList.add('flex');
         requestAnimationFrame(() => {
           backdropEl.classList.remove('opacity-0');
           popupEl.classList.remove('translate-y-[12px]');
