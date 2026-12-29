@@ -8462,7 +8462,8 @@
     "slug": "simay-gelinlik",
     "line": "classic",
     "categories": [
-      "gelinlik"
+      "gelinlik",
+      "buyukbeden"
     ],
     "featured": false,
     "rank": 21,
@@ -8493,10 +8494,9 @@
         "Beden: 36, 38, 40, 42"
       ],
       "sizes": [
-        "36",
-        "38",
         "40",
-        "42"
+        "42",
+        "44"
       ],
       "colors": [
         "Kırık Beyaz / Off-White"
@@ -8529,7 +8529,12 @@
       "kayık yaka gelinlik",
       "simay",
       "Beyaz",
-      "Beden: 36, 38, 40, 42"
+      "Beden: 36, 38, 40, 42",
+      "buyukbeden",
+      "Kırık Beyaz / Off-White",
+      "40",
+      "42",
+      "44"
     ]
   },
   {
