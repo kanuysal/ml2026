@@ -1,12 +1,14 @@
 import { jsonResponse, verifyPin, type StudioEnv } from './_github';
 
 interface SyncTargetInput {
+  id?: string;
   label?: string;
   repo?: string;
   branch?: string;
 }
 
 interface SyncDispatchResult {
+  id?: string;
   label: string;
   repo: string;
   status: 'dispatched' | 'error';
@@ -45,16 +47,16 @@ function formatGitHubError(status: number, bodyText: string, mode: 'dispatch' | 
 
   if (status === 404) {
     return mode === 'workflow'
-      ? 'Repo veya .github/workflows/sync-catalog.yml bulunamadı (404)'
-      : 'Repo bulunamadı veya token erişimi yok (404)';
+      ? '404 Repo/Workflow not found (.github/workflows/sync-catalog.yml)'
+      : '404 Repo/Workflow not found or token lacks repo access';
   }
   if (status === 401 || status === 403) {
-    return `Token yetkisi yetersiz (${status}): Actions & Contents write yetkisi gerekli`;
+    return `Token lacks repo/actions scope (${status})`;
   }
   if (status === 422) {
-    return `Workflow/event kabul edilmedi (422)${detail ? `: ${detail}` : ''}`;
+    return `Workflow/event rejected (422)${detail ? `: ${detail}` : ''}`;
   }
-  return `GitHub API hatası (${status})${detail ? `: ${detail}` : ''}`;
+  return `GitHub API error (${status})${detail ? `: ${detail}` : ''}`;
 }
 
 export const onRequestPost: PagesFunction<StudioEnv> = async ({ request, env }) => {
@@ -73,6 +75,7 @@ export const onRequestPost: PagesFunction<StudioEnv> = async ({ request, env }) 
   try {
     const body = (await request.json()) as {
       targets?: SyncTargetInput[];
+      mode?: 'dispatch' | 'workflow';
       workflowFallback?: boolean;
     };
 
@@ -82,9 +85,10 @@ export const onRequestPost: PagesFunction<StudioEnv> = async ({ request, env }) 
     }
 
     const allowedOwner = resolveAllowedOwner(env);
-    const normalizedTargets: Array<{ label: string; repo: string; branch: string }> = [];
+    const normalizedTargets: Array<{ id?: string; label: string; repo: string; branch: string }> = [];
 
     for (const item of rawTargets) {
+      const id = item?.id ? String(item.id).trim() : undefined;
       const repo = String(item?.repo || '').trim();
       const label = String(item?.label || repo).trim();
       const branch = String(item?.branch || 'main').trim() || 'main';
@@ -107,82 +111,89 @@ export const onRequestPost: PagesFunction<StudioEnv> = async ({ request, env }) 
         );
       }
 
-      normalizedTargets.push({ label, repo, branch });
+      normalizedTargets.push({ ...(id ? { id } : {}), label, repo, branch });
     }
 
     const sourceRepo = env.GITHUB_REPO?.trim() || 'kanuysal/ML2026';
     const headers = githubDispatchHeaders(token);
+    const forceWorkflow = body?.mode === 'workflow';
 
     const results: SyncDispatchResult[] = await Promise.all(
       normalizedTargets.map(async (target) => {
         const triggeredAt = new Date().toISOString();
-        const dispatchUrl = `https://api.github.com/repos/${target.repo}/dispatches`;
-        const dispatchRes = await fetch(dispatchUrl, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            event_type: 'sync-couture-catalog',
-            client_payload: {
-              source_repo: sourceRepo,
-              target_label: target.label,
-              triggered_at: triggeredAt,
-            },
-          }),
-        });
+        const idPart = target.id ? { id: target.id } : {};
 
-        if (dispatchRes.ok) {
-          return {
-            label: target.label,
-            repo: target.repo,
-            status: 'dispatched' as const,
-            httpStatus: dispatchRes.status,
-            message: 'repository_dispatch (sync-couture-catalog) gönderildi',
-          };
-        }
-
-        const dispatchErrText = await dispatchRes.text().catch(() => '');
-
-        // Fallback to workflow_dispatch (.github/workflows/sync-catalog.yml) on 404/422 or explicit request
-        if (dispatchRes.status === 404 || dispatchRes.status === 422 || body?.workflowFallback) {
-          const wfUrl = `https://api.github.com/repos/${target.repo}/actions/workflows/sync-catalog.yml/dispatches`;
-          const wfRes = await fetch(wfUrl, {
+        if (!forceWorkflow) {
+          const dispatchUrl = `https://api.github.com/repos/${target.repo}/dispatches`;
+          const dispatchRes = await fetch(dispatchUrl, {
             method: 'POST',
             headers,
             body: JSON.stringify({
-              ref: target.branch,
-              inputs: {
+              event_type: 'sync-couture-catalog',
+              client_payload: {
                 source_repo: sourceRepo,
+                target_label: target.label,
                 triggered_at: triggeredAt,
               },
             }),
           });
 
-          if (wfRes.ok) {
+          if (dispatchRes.ok) {
             return {
+              ...idPart,
               label: target.label,
               repo: target.repo,
               status: 'dispatched' as const,
-              httpStatus: wfRes.status,
-              message: `workflow_dispatch (${target.branch}) tetiklendi`,
+              httpStatus: dispatchRes.status,
+              message: 'repository_dispatch (sync-couture-catalog) dispatched',
             };
           }
 
-          const wfErrText = await wfRes.text().catch(() => '');
+          const dispatchErrText = await dispatchRes.text().catch(() => '');
+          if (dispatchRes.status !== 404 && dispatchRes.status !== 422 && !body?.workflowFallback) {
+            return {
+              ...idPart,
+              label: target.label,
+              repo: target.repo,
+              status: 'error' as const,
+              httpStatus: dispatchRes.status,
+              message: formatGitHubError(dispatchRes.status, dispatchErrText, 'dispatch'),
+            };
+          }
+        }
+
+        const wfUrl = `https://api.github.com/repos/${target.repo}/actions/workflows/sync-catalog.yml/dispatches`;
+        const wfRes = await fetch(wfUrl, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            ref: target.branch,
+            inputs: {
+              source_repo: sourceRepo,
+              triggered_at: triggeredAt,
+            },
+          }),
+        });
+
+        if (wfRes.ok) {
           return {
+            ...idPart,
             label: target.label,
             repo: target.repo,
-            status: 'error' as const,
+            status: 'dispatched' as const,
             httpStatus: wfRes.status,
-            message: formatGitHubError(wfRes.status, wfErrText || dispatchErrText, 'workflow'),
+            message: `workflow_dispatch (${target.branch}) dispatched`,
           };
         }
 
+        const wfErrText = await wfRes.text().catch(() => '');
         return {
+          ...idPart,
           label: target.label,
           repo: target.repo,
           status: 'error' as const,
-          httpStatus: dispatchRes.status,
-          message: formatGitHubError(dispatchRes.status, dispatchErrText, 'dispatch'),
+          httpStatus: wfRes.status,
+          message: formatGitHubError(wfRes.status, wfErrText, 'workflow'),
         };
       })
     );

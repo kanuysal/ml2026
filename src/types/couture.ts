@@ -53,6 +53,8 @@ export interface CoutureProduct {
   whatsappPhone: string;
   legacyWpId?: number;
   createdAt: string;
+  localExclusive?: boolean;
+  originSite?: 'com' | 'wedding' | 'eu' | 'inegol' | string;
 }
 
 export interface ShowroomConfig {
@@ -100,9 +102,9 @@ export interface HomepagePopupConfig {
 export interface SatelliteTarget {
   id: string;
   label: string;
-  domain?: string;
+  domain: string;
   repo: string;
-  branch?: string;
+  branch: string;
   enabled: boolean;
 }
 

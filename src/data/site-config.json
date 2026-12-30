@@ -337,7 +337,7 @@
   },
   "satellites": [
     {
-      "id": "wedding-premium",
+      "id": "wedding",
       "label": "minalidya.wedding",
       "domain": "https://minalidya.wedding",
       "repo": "kanuysal/wedding.premium",
@@ -345,10 +345,18 @@
       "enabled": true
     },
     {
-      "id": "minalidya-eu",
+      "id": "eu",
       "label": "minalidya.eu",
       "domain": "https://minalidya.eu",
-      "repo": "kanuysal/minalidya.eu",
+      "repo": "kanuysal/MLes",
+      "branch": "main",
+      "enabled": true
+    },
+    {
+      "id": "inegol",
+      "label": "inegolgelinlik.com",
+      "domain": "https://inegolgelinlik.com",
+      "repo": "kanuysal/inegolgelinlik",
       "branch": "main",
       "enabled": false
     }

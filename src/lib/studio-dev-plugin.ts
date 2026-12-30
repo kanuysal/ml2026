@@ -282,7 +282,7 @@ export function studioDevPlugin(): Plugin {
 
             const body = await readJsonBody(req);
             const rawTargets = Array.isArray(body.targets)
-              ? (body.targets as Array<{ label?: string; repo?: string; branch?: string }>)
+              ? (body.targets as Array<{ id?: string; label?: string; repo?: string; branch?: string }>)
               : [];
             if (rawTargets.length === 0) {
               sendJson(res, 400, { ok: false, error: 'targets array is required' });
@@ -298,9 +298,10 @@ export function studioDevPlugin(): Plugin {
               .trim()
               .toLowerCase();
             const repoPattern = /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
-            const normalizedTargets: Array<{ label: string; repo: string; branch: string }> = [];
+            const normalizedTargets: Array<{ id?: string; label: string; repo: string; branch: string }> = [];
 
             for (const item of rawTargets) {
+              const id = item?.id ? String(item.id).trim() : undefined;
               const repo = String(item?.repo || '').trim();
               const label = String(item?.label || repo).trim();
               const branch = String(item?.branch || 'main').trim() || 'main';
@@ -319,7 +320,7 @@ export function studioDevPlugin(): Plugin {
                 });
                 return;
               }
-              normalizedTargets.push({ label, repo, branch });
+              normalizedTargets.push({ ...(id ? { id } : {}), label, repo, branch });
             }
 
             const ghHeaders = {
@@ -329,85 +330,96 @@ export function studioDevPlugin(): Plugin {
               'X-GitHub-Api-Version': '2022-11-28',
               'Content-Type': 'application/json',
             };
+            const forceWorkflow = body.mode === 'workflow';
 
             const results = await Promise.all(
               normalizedTargets.map(async (target) => {
                 const triggeredAt = new Date().toISOString();
-                const dispatchRes = await fetch(
-                  `https://api.github.com/repos/${target.repo}/dispatches`,
-                  {
-                    method: 'POST',
-                    headers: ghHeaders,
-                    body: JSON.stringify({
-                      event_type: 'sync-couture-catalog',
-                      client_payload: {
-                        source_repo: sourceRepo,
-                        target_label: target.label,
-                        triggered_at: triggeredAt,
-                      },
-                    }),
-                  }
-                );
+                const idPart = target.id ? { id: target.id } : {};
 
-                if (dispatchRes.ok) {
-                  return {
-                    label: target.label,
-                    repo: target.repo,
-                    status: 'dispatched' as const,
-                    httpStatus: dispatchRes.status,
-                    message: 'repository_dispatch (sync-couture-catalog) gönderildi',
-                  };
-                }
-
-                const errText = await dispatchRes.text().catch(() => '');
-                if (dispatchRes.status === 404 || dispatchRes.status === 422 || body.workflowFallback) {
-                  const wfRes = await fetch(
-                    `https://api.github.com/repos/${target.repo}/actions/workflows/sync-catalog.yml/dispatches`,
+                if (!forceWorkflow) {
+                  const dispatchRes = await fetch(
+                    `https://api.github.com/repos/${target.repo}/dispatches`,
                     {
                       method: 'POST',
                       headers: ghHeaders,
                       body: JSON.stringify({
-                        ref: target.branch,
-                        inputs: {
+                        event_type: 'sync-couture-catalog',
+                        client_payload: {
                           source_repo: sourceRepo,
+                          target_label: target.label,
                           triggered_at: triggeredAt,
                         },
                       }),
                     }
                   );
 
-                  if (wfRes.ok) {
+                  if (dispatchRes.ok) {
                     return {
+                      ...idPart,
                       label: target.label,
                       repo: target.repo,
                       status: 'dispatched' as const,
-                      httpStatus: wfRes.status,
-                      message: `workflow_dispatch (${target.branch}) tetiklendi`,
+                      httpStatus: dispatchRes.status,
+                      message: 'repository_dispatch (sync-couture-catalog) dispatched',
                     };
                   }
 
-                  const wfErr = await wfRes.text().catch(() => '');
+                  const errText = await dispatchRes.text().catch(() => '');
+                  if (dispatchRes.status !== 404 && dispatchRes.status !== 422 && !body.workflowFallback) {
+                    return {
+                      ...idPart,
+                      label: target.label,
+                      repo: target.repo,
+                      status: 'error' as const,
+                      httpStatus: dispatchRes.status,
+                      message:
+                        dispatchRes.status === 401 || dispatchRes.status === 403
+                          ? `Token lacks repo/actions scope (${dispatchRes.status})`
+                          : `GitHub API error (${dispatchRes.status}): ${errText.slice(0, 120)}`,
+                    };
+                  }
+                }
+
+                const wfRes = await fetch(
+                  `https://api.github.com/repos/${target.repo}/actions/workflows/sync-catalog.yml/dispatches`,
+                  {
+                    method: 'POST',
+                    headers: ghHeaders,
+                    body: JSON.stringify({
+                      ref: target.branch,
+                      inputs: {
+                        source_repo: sourceRepo,
+                        triggered_at: triggeredAt,
+                      },
+                    }),
+                  }
+                );
+
+                if (wfRes.ok) {
                   return {
+                    ...idPart,
                     label: target.label,
                     repo: target.repo,
-                    status: 'error' as const,
+                    status: 'dispatched' as const,
                     httpStatus: wfRes.status,
-                    message:
-                      wfRes.status === 404
-                        ? 'Repo veya .github/workflows/sync-catalog.yml bulunamadı (404)'
-                        : `GitHub API hatası (${wfRes.status}): ${(wfErr || errText).slice(0, 120)}`,
+                    message: `workflow_dispatch (${target.branch}) dispatched`,
                   };
                 }
 
+                const wfErr = await wfRes.text().catch(() => '');
                 return {
+                  ...idPart,
                   label: target.label,
                   repo: target.repo,
                   status: 'error' as const,
-                  httpStatus: dispatchRes.status,
+                  httpStatus: wfRes.status,
                   message:
-                    dispatchRes.status === 401 || dispatchRes.status === 403
-                      ? `Token yetkisi yetersiz (${dispatchRes.status})`
-                      : `GitHub API hatası (${dispatchRes.status}): ${errText.slice(0, 120)}`,
+                    wfRes.status === 404
+                      ? '404 Repo/Workflow not found (.github/workflows/sync-catalog.yml)'
+                      : wfRes.status === 401 || wfRes.status === 403
+                        ? `Token lacks repo/actions scope (${wfRes.status})`
+                        : `GitHub API error (${wfRes.status}): ${wfErr.slice(0, 120)}`,
                 };
               })
             );

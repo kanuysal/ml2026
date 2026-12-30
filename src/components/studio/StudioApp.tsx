@@ -24,7 +24,7 @@ const DRAFT_KEY = 'ml_studio_draft_v1';
 
 const DEFAULT_SATELLITES: SatelliteTarget[] = [
   {
-    id: 'wedding-premium',
+    id: 'wedding',
     label: 'minalidya.wedding',
     domain: 'https://minalidya.wedding',
     repo: 'kanuysal/wedding.premium',
@@ -32,10 +32,18 @@ const DEFAULT_SATELLITES: SatelliteTarget[] = [
     enabled: true,
   },
   {
-    id: 'minalidya-eu',
+    id: 'eu',
     label: 'minalidya.eu',
     domain: 'https://minalidya.eu',
-    repo: 'kanuysal/minalidya.eu',
+    repo: 'kanuysal/MLes',
+    branch: 'main',
+    enabled: true,
+  },
+  {
+    id: 'inegol',
+    label: 'inegolgelinlik.com',
+    domain: 'https://inegolgelinlik.com',
+    repo: 'kanuysal/inegolgelinlik',
     branch: 'main',
     enabled: false,
   },
@@ -1013,7 +1021,7 @@ export function StudioApp() {
       const next = { ...prev };
       for (const t of targets) {
         const key = t.id || t.repo;
-        next[key] = { state: 'queued', message: 'QUEUED — GitHub tetikleniyor...' };
+        next[key] = { state: 'queued', message: 'SYNCING...' };
       }
       return next;
     });
@@ -1024,6 +1032,7 @@ export function StudioApp() {
         headers: { 'Content-Type': 'application/json', 'X-Studio-Pin': pin },
         body: JSON.stringify({
           targets: targets.map((t) => ({
+            ...(t.id ? { id: t.id } : {}),
             label: t.label,
             repo: t.repo.trim(),
             branch: t.branch?.trim() || 'main',
@@ -1035,6 +1044,7 @@ export function StudioApp() {
         ok?: boolean;
         error?: string;
         results?: Array<{
+          id?: string;
           label: string;
           repo: string;
           status: 'dispatched' | 'error';
@@ -1062,9 +1072,11 @@ export function StudioApp() {
         const next = { ...prev };
         for (const r of data.results!) {
           const matchedTarget = targets.find(
-            (t) => t.repo.trim().toLowerCase() === r.repo.trim().toLowerCase() && t.label === r.label
+            (t) =>
+              (r.id && t.id === r.id) ||
+              (t.repo.trim().toLowerCase() === r.repo.trim().toLowerCase() && t.label === r.label)
           );
-          const key = matchedTarget?.id || r.repo;
+          const key = r.id || matchedTarget?.id || r.repo;
           if (r.status === 'dispatched') okCount++;
           next[key] = {
             state: r.status,
@@ -1107,10 +1119,18 @@ export function StudioApp() {
       return;
     }
 
+    const resolvedDomain =
+      domain ||
+      (/^https?:\/\//i.test(label)
+        ? label
+        : label.includes('.')
+          ? `https://${label}`
+          : `https://github.com/${repo}`);
+
     const newTarget: SatelliteTarget = {
       id: `sat-${Date.now()}`,
       label,
-      ...(domain ? { domain } : {}),
+      domain: resolvedDomain,
       repo,
       branch,
       enabled: true,
@@ -2570,16 +2590,14 @@ export function StudioApp() {
                   SATELLITE ECOSYSTEM SYNC // ÇALIŞMA MANTIĞI
                 </p>
                 <span className="border border-[#0D0D0D] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[9px] uppercase">
-                  CATALOG DISPATCHER
+                  CATALOG HUB
                 </span>
               </div>
               <p className="text-xs leading-relaxed text-[#0D0D0D]/80">
-                Bu panel yalnızca yayındaki katalog verilerini (
-                <code>src/data/collection.json</code> + <code>public/uploads/couture/</code>) hedef
-                satellite repolara senkronize etmek için GitHub{' '}
-                <code>sync-couture-catalog</code> olayını tetikler. Her satellite sitenin kendi{' '}
-                <code>site-config.json</code> (SEO, Popup, WhatsApp ve alan adı) ayarları korunur ve
-                üzerine yazılmaz.
+                Syncs published catalog (<code>collection.json</code> +{' '}
+                <code>uploads/couture/</code>). Each satellite preserves its own{' '}
+                <code>site-config.json</code> (SEO, Popup, Hero) and any{' '}
+                <code>localExclusive</code> gowns.
               </p>
             </section>
 
@@ -2591,7 +2609,7 @@ export function StudioApp() {
                     01 // KAYITLI SATELLITE HEDEFLER ({resolvedSatellites.length})
                   </h2>
                   <p className="mt-1 text-[11px] opacity-65">
-                    Senkronize edilecek siteleri işaretleyin, repo yolunu düzenleyin veya tek tıkla tetikleyin.
+                    Senkronize edilecek siteleri işaretleyin, alan adı/repo/branch düzenleyin veya tek tıkla tetikleyin.
                   </p>
                 </div>
                 <button
@@ -2600,7 +2618,7 @@ export function StudioApp() {
                   onClick={() => void persistConfig({ ...config, satellites: resolvedSatellites })}
                   className="cursor-pointer border border-[#0D0D0D] bg-[#FAF8F5] px-3 py-2 font-mono text-[10px] tracking-[0.14em] uppercase hover:bg-[#F3EFEA]"
                 >
-                  {saving ? 'KAYDEDİLİYOR...' : '✓ HEDEF LİSTESİNİ KAYDET'}
+                  {saving ? 'SAVING...' : 'SAVE TARGETS'}
                 </button>
               </div>
 
@@ -2665,8 +2683,8 @@ export function StudioApp() {
                               {st.state === 'dispatched'
                                 ? 'DISPATCHED ✓'
                                 : st.state === 'error'
-                                  ? `HATA (${st.httpStatus ?? 'ERR'})`
-                                  : 'QUEUED...'}
+                                  ? `ERROR (${st.httpStatus ?? 'ERR'})`
+                                  : 'SYNCING...'}
                             </span>
                           )}
                           <button
@@ -2675,7 +2693,7 @@ export function StudioApp() {
                             onClick={() => void dispatchSatelliteTargets([sat])}
                             className="cursor-pointer border border-[#0D0D0D] bg-white px-2.5 py-1 font-mono text-[10px] uppercase hover:bg-[#0D0D0D] hover:text-[#FAF8F5] transition-colors"
                           >
-                            ⚡ TEK GÖNDER
+                            ⚡ SYNC
                           </button>
                           {resolvedSatellites.length > 1 && (
                             <button
@@ -2693,7 +2711,7 @@ export function StudioApp() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
                         <div>
                           <label className="block font-mono text-[9px] uppercase opacity-60 mb-1">
                             Etiket / Site Adı
@@ -2704,6 +2722,22 @@ export function StudioApp() {
                             onChange={(e) => {
                               const next = resolvedSatellites.map((item, i) =>
                                 i === idx ? { ...item, label: e.target.value } : item
+                              );
+                              updateSatellitesList(next);
+                            }}
+                            className="w-full border border-[rgba(13,13,13,0.25)] bg-white px-2.5 py-1.5 font-mono text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-mono text-[9px] uppercase opacity-60 mb-1">
+                            Domain URL
+                          </label>
+                          <input
+                            type="url"
+                            value={sat.domain || ''}
+                            onChange={(e) => {
+                              const next = resolvedSatellites.map((item, i) =>
+                                i === idx ? { ...item, domain: e.target.value } : item
                               );
                               updateSatellitesList(next);
                             }}
@@ -2762,8 +2796,8 @@ export function StudioApp() {
                 disabled={syncingSatellites || selectedTargets.length === 0}
                 label={
                   syncingSatellites
-                    ? 'SATELLITE REPOLAR TETİKLENİYOR...'
-                    : `↻ SYNC SELECTED SATELLITES (${selectedTargets.length})`
+                    ? 'SYNCING...'
+                    : `↻ SYNC ALL SELECTED SATELLITES (${selectedTargets.length})`
                 }
                 variant="dark"
                 glyph="↻"
@@ -2779,7 +2813,7 @@ export function StudioApp() {
                   02 // ÖZEL / YENİ HEDEF REPO (CUSTOM TARGET)
                 </h3>
                 <p className="mt-1 text-[11px] opacity-65">
-                  Yeni bir site açtığınızda repoyu listeye kaydedin veya kod yazmadan tek seferlik hemen tetikleyin.
+                  Yeni bir site açtığınızda repoyu ekosisteme kaydedin veya tek seferlik hemen tetikleyin.
                 </p>
               </div>
 
@@ -2847,8 +2881,8 @@ export function StudioApp() {
                   {adHocStatus.state === 'dispatched'
                     ? 'DISPATCHED ✓ — '
                     : adHocStatus.state === 'error'
-                      ? `HATA (${adHocStatus.httpStatus ?? 'ERR'}) — `
-                      : 'QUEUED — '}
+                      ? `ERROR (${adHocStatus.httpStatus ?? 'ERR'}) — `
+                      : 'SYNCING... '}
                   {adHocStatus.message}
                 </div>
               )}
@@ -2860,7 +2894,7 @@ export function StudioApp() {
                   onClick={() => void addCustomSatelliteToList()}
                   className="cursor-pointer border border-[#0D0D0D] bg-white py-3 px-4 font-mono text-xs tracking-[0.14em] uppercase hover:bg-[#F3EFEA]"
                 >
-                  + SAVE TO LIST (LİSTEYE KAYDET)
+                  + ADD TO ECOSYSTEM
                 </button>
                 <button
                   type="button"
@@ -2876,7 +2910,7 @@ export function StudioApp() {
                   }
                   className="cursor-pointer border border-[#0D0D0D] bg-[#0D0D0D] py-3 px-4 font-mono text-xs tracking-[0.14em] text-[#FAF8F5] uppercase hover:bg-[#C5A880] hover:text-[#0D0D0D] transition-colors disabled:opacity-45"
                 >
-                  ⚡ SYNC NOW (ONE-OFF)
+                  ⚡ ONE-OFF SYNC
                 </button>
               </div>
             </section>
